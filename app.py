@@ -1,0 +1,179 @@
+"""
+Modellix Generator — Tkinter UI
+Run: python3 app.py
+"""
+
+import io
+import os
+import threading
+import tkinter as tk
+from tkinter import filedialog, ttk
+
+import requests
+from PIL import Image, ImageTk
+
+from generate_image import generate_image, MODELS
+from generate_video import generate_video as generate_video_fn
+
+
+class App:
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        self.root.title("Modellix Generator")
+        self.root.resizable(False, False)
+        self.root.geometry("500x680")
+
+        self._photo = None
+        self._destroyed = False
+        self._placeholder_active = True
+        self._video_placeholder_active = True
+        self._image_path: str | None = None
+
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self._build_ui()
+
+    def _build_ui(self):
+        self.notebook = ttk.Notebook(self.root)
+        self.notebook.pack(fill="both", expand=True, padx=8, pady=8)
+
+        image_tab = ttk.Frame(self.notebook)
+        video_tab = ttk.Frame(self.notebook)
+        self.notebook.add(image_tab, text="Text → Image")
+        self.notebook.add(video_tab, text="Image → Video")
+
+        self._build_image_tab(image_tab)
+        self._build_video_tab(video_tab)
+
+    def _build_image_tab(self, tab: ttk.Frame):
+        pad = {"padx": 16, "pady": 6}
+
+        tk.Label(
+            tab,
+            text="Modellix Image Generator",
+            font=("Helvetica", 16, "bold"),
+        ).pack(**pad)
+
+        tk.Label(tab, text="Prompt", anchor="w").pack(fill="x", padx=16)
+        self.prompt_box = tk.Text(tab, width=55, height=4, wrap="word")
+        self.prompt_box.pack(**pad)
+        self._set_placeholder()
+
+        tk.Label(tab, text="Model", anchor="w").pack(fill="x", padx=16)
+        model_keys = list(MODELS.keys())
+        self.model_var = tk.StringVar(value=model_keys[0])
+        ttk.OptionMenu(tab, self.model_var, model_keys[0], *model_keys).pack(**pad)
+
+        self.gen_btn = tk.Button(
+            tab,
+            text="Generate",
+            command=self._on_generate,
+            bg="#4a90d9",
+            fg="white",
+            font=("Helvetica", 12, "bold"),
+            padx=12,
+            pady=6,
+        )
+        self.gen_btn.pack(**pad)
+
+        self.status_var = tk.StringVar(value="")
+        tk.Label(tab, textvariable=self.status_var, fg="gray").pack(**pad)
+
+        self.image_label = tk.Label(tab)
+        self.image_label.pack(**pad)
+
+    def _build_video_tab(self, tab: ttk.Frame):
+        tk.Label(tab, text="Coming soon").pack(padx=16, pady=16)
+
+    # --- Placeholder helpers ---
+
+    def _set_placeholder(self):
+        self.prompt_box.insert("1.0", "A cute cat playing in a sunny garden, photorealistic")
+        self.prompt_box.config(fg="gray")
+        self.prompt_box.bind("<FocusIn>", self._clear_placeholder)
+        self.prompt_box.bind("<FocusOut>", self._restore_placeholder)
+
+    def _clear_placeholder(self, _event):
+        if self._placeholder_active:
+            self.prompt_box.delete("1.0", "end")
+            self.prompt_box.config(fg="black")
+            self._placeholder_active = False
+
+    def _restore_placeholder(self, _event):
+        if not self.prompt_box.get("1.0", "end").strip():
+            self.prompt_box.insert("1.0", "A cute cat playing in a sunny garden, photorealistic")
+            self.prompt_box.config(fg="gray")
+            self._placeholder_active = True
+
+    # --- Generation ---
+
+    def _on_generate(self):
+        prompt = self.prompt_box.get("1.0", "end").strip()
+        if not prompt or self._placeholder_active:
+            self.status_var.set("Please enter a prompt.")
+            return
+
+        self.gen_btn.config(state="disabled")
+        self.status_var.set("Generating…")
+        self.image_label.config(image="")
+        self._photo = None
+
+        model_key = self.model_var.get()
+        threading.Thread(target=self._run_generation, args=(prompt, model_key), daemon=True).start()
+
+    def _run_generation(self, prompt: str, model_key: str):
+        try:
+            urls = generate_image(prompt, model_key)
+        except Exception as e:
+            self.root.after(0, self._on_error, str(e))
+            return
+
+        if not urls:
+            self.root.after(0, self._on_no_image)
+            return
+
+        try:
+            response = requests.get(urls[0], timeout=30)
+            response.raise_for_status()
+            img = Image.open(io.BytesIO(response.content))
+        except Exception as e:
+            self.root.after(0, self._on_error, f"Failed to download image: {e}")
+            return
+
+        self.root.after(0, self._on_success, img)
+
+    def _on_success(self, img: Image.Image):
+        if self._destroyed:
+            return
+        # Scale image to fit within 468x350px
+        max_w, max_h = 468, 350
+        w, h = img.size
+        scale = min(max_w / w, max_h / h, 1.0)
+        if scale < 1.0:
+            img = img.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+
+        self._photo = ImageTk.PhotoImage(img)
+        self.image_label.config(image=self._photo)
+        self.status_var.set("Done!")
+        self.gen_btn.config(state="normal")
+
+    def _on_no_image(self):
+        if self._destroyed:
+            return
+        self.status_var.set("No image returned")
+        self.gen_btn.config(state="normal")
+
+    def _on_error(self, message: str):
+        if self._destroyed:
+            return
+        self.status_var.set(message)
+        self.gen_btn.config(state="normal")
+
+    def _on_close(self):
+        self._destroyed = True
+        self.root.destroy()
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    App(root)
+    root.mainloop()
