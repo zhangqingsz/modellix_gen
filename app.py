@@ -82,7 +82,53 @@ class App:
         self.image_label.pack(**pad)
 
     def _build_video_tab(self, tab: ttk.Frame):
-        tk.Label(tab, text="Coming soon").pack(padx=16, pady=16)
+        pad = {"padx": 16, "pady": 6}
+
+        # Image picker
+        tk.Label(tab, text="Input Image", anchor="w").pack(fill="x", padx=16, pady=(12, 0))
+        picker_frame = tk.Frame(tab)
+        picker_frame.pack(fill="x", padx=16, pady=4)
+        self._video_image_label = tk.Label(picker_frame, text="No file selected", fg="gray", anchor="w")
+        self._video_image_label.pack(side="left", fill="x", expand=True)
+        tk.Button(picker_frame, text="Browse…", command=self._on_pick_image).pack(side="right")
+
+        # Prompt
+        tk.Label(tab, text="Prompt", anchor="w").pack(fill="x", padx=16)
+        self._video_prompt_box = tk.Text(tab, width=55, height=4, wrap="word")
+        self._video_prompt_box.pack(**pad)
+        self._set_video_placeholder()
+
+        # Duration
+        tk.Label(tab, text="Duration (seconds)", anchor="w").pack(fill="x", padx=16)
+        self._duration_var = tk.IntVar(value=5)
+        ttk.Spinbox(tab, from_=4, to=15, textvariable=self._duration_var, width=6).pack(
+            padx=16, pady=4, anchor="w"
+        )
+
+        # Resolution
+        tk.Label(tab, text="Resolution", anchor="w").pack(fill="x", padx=16)
+        self._resolution_var = tk.StringVar(value="720p")
+        ttk.OptionMenu(tab, self._resolution_var, "720p", "720p", "480p").pack(
+            padx=16, pady=4, anchor="w"
+        )
+
+        # Generate button (disabled until image is picked)
+        self._video_gen_btn = tk.Button(
+            tab,
+            text="Generate Video",
+            command=self._on_video_generate,
+            bg="#4a90d9",
+            fg="white",
+            font=("Helvetica", 12, "bold"),
+            padx=12,
+            pady=6,
+            state="disabled",
+        )
+        self._video_gen_btn.pack(**pad)
+
+        # Status
+        self._video_status_var = tk.StringVar(value="")
+        tk.Label(tab, textvariable=self._video_status_var, fg="gray", wraplength=460).pack(**pad)
 
     # --- Placeholder helpers ---
 
@@ -103,6 +149,26 @@ class App:
             self.prompt_box.insert("1.0", "A cute cat playing in a sunny garden, photorealistic")
             self.prompt_box.config(fg="gray")
             self._placeholder_active = True
+
+    def _set_video_placeholder(self):
+        placeholder = "The cat slowly turns its head and blinks"
+        self._video_prompt_box.insert("1.0", placeholder)
+        self._video_prompt_box.config(fg="gray")
+        self._video_placeholder_active = True
+        self._video_prompt_box.bind("<FocusIn>", self._clear_video_placeholder)
+        self._video_prompt_box.bind("<FocusOut>", self._restore_video_placeholder)
+
+    def _clear_video_placeholder(self, _event):
+        if self._video_placeholder_active:
+            self._video_prompt_box.delete("1.0", "end")
+            self._video_prompt_box.config(fg="black")
+            self._video_placeholder_active = False
+
+    def _restore_video_placeholder(self, _event):
+        if not self._video_prompt_box.get("1.0", "end").strip():
+            self._video_prompt_box.insert("1.0", "The cat slowly turns its head and blinks")
+            self._video_prompt_box.config(fg="gray")
+            self._video_placeholder_active = True
 
     # --- Generation ---
 
