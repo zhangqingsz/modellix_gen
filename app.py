@@ -190,6 +190,10 @@ class App:
             self._video_status_var.set("Please enter a prompt.")
             return
 
+        if not self._image_path:
+            self._video_status_var.set("Please select an input image.")
+            return
+
         self._video_gen_btn.config(state="disabled")
         self._video_status_var.set("Generating… this may take a few minutes.")
 
@@ -206,20 +210,16 @@ class App:
     ):
         try:
             video_url = generate_video_fn(image_path, prompt, duration, resolution)
-        except Exception as e:
-            self.root.after(0, self._on_video_error, str(e))
-            return
-        self.root.after(0, self._on_video_success, video_url)
-
-    def _on_video_success(self, video_url: str):
-        if self._destroyed:
-            return
-        try:
             response = requests.get(video_url, timeout=60)
             response.raise_for_status()
             video_bytes = response.content
         except Exception as e:
-            self._on_video_error(f"Failed to download video: {e}")
+            self.root.after(0, self._on_video_error, str(e))
+            return
+        self.root.after(0, self._on_video_success, video_bytes)
+
+    def _on_video_success(self, video_bytes: bytes):
+        if self._destroyed:
             return
 
         save_path = filedialog.asksaveasfilename(
@@ -232,8 +232,12 @@ class App:
             self._video_gen_btn.config(state="normal")
             return
 
-        with open(save_path, "wb") as f:
-            f.write(video_bytes)
+        try:
+            with open(save_path, "wb") as f:
+                f.write(video_bytes)
+        except Exception as e:
+            self._on_video_error(f"Failed to save video: {e}")
+            return
 
         self._video_status_var.set(f"Saved: {save_path}")
         self._video_gen_btn.config(state="normal")
