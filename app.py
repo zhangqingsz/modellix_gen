@@ -135,6 +135,7 @@ class App:
     def _set_placeholder(self):
         self.prompt_box.insert("1.0", "A cute cat playing in a sunny garden, photorealistic")
         self.prompt_box.config(fg="gray")
+        self._placeholder_active = True
         self.prompt_box.bind("<FocusIn>", self._clear_placeholder)
         self.prompt_box.bind("<FocusOut>", self._restore_placeholder)
 
