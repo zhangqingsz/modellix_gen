@@ -73,6 +73,7 @@ def test_poll_video_result_returns_url_on_success():
         with patch("generate_video.time.sleep"):
             url = poll_video_result("task-abc-123")
     assert url == "https://cdn.example.com/video.mp4"
+    mock_resp.raise_for_status.assert_called_once()
 
 
 def test_poll_video_result_raises_on_failed():
