@@ -37,8 +37,8 @@ def test_submit_video_task_returns_task_id(tmp_path):
         task_id = submit_video_task(str(img_file), "a dog running", duration=5, resolution="720p")
 
     assert task_id == "task-abc-123"
-    call_kwargs = mock_post.call_args
-    payload = call_kwargs[1]["json"]
+    _, kwargs = mock_post.call_args
+    payload = kwargs["json"]
     assert payload["prompt"] == "a dog running"
     assert payload["duration"] == 5
     assert payload["resolution"] == "720p"
@@ -56,3 +56,4 @@ def test_submit_video_task_raises_on_http_error(tmp_path):
     with patch("generate_video.requests.post", return_value=mock_resp):
         with pytest.raises(Exception, match="HTTP 401"):
             submit_video_task(str(img_file), "prompt")
+    mock_resp.raise_for_status.assert_called_once()
