@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from generate_video import _encode_image, submit_video_task
+from generate_video import _encode_image, submit_video_task, poll_video_result, generate_video
 
 
 # ── _encode_image ─────────────────────────────────────────────────────────────
@@ -57,3 +57,54 @@ def test_submit_video_task_raises_on_http_error(tmp_path):
         with pytest.raises(Exception, match="HTTP 401"):
             submit_video_task(str(img_file), "prompt")
     mock_resp.raise_for_status.assert_called_once()
+
+
+# ── poll_video_result ─────────────────────────────────────────────────────────
+
+def test_poll_video_result_returns_url_on_success():
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {
+        "data": {
+            "status": "success",
+            "result": {"resources": [{"url": "https://cdn.example.com/video.mp4"}]},
+        }
+    }
+    with patch("generate_video.requests.get", return_value=mock_resp):
+        with patch("generate_video.time.sleep"):
+            url = poll_video_result("task-abc-123")
+    assert url == "https://cdn.example.com/video.mp4"
+
+
+def test_poll_video_result_raises_on_failed():
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {
+        "data": {"status": "failed", "error": "quota exceeded"}
+    }
+    with patch("generate_video.requests.get", return_value=mock_resp):
+        with patch("generate_video.time.sleep"):
+            with pytest.raises(RuntimeError, match="quota exceeded"):
+                poll_video_result("task-abc-123")
+
+
+def test_poll_video_result_raises_on_timeout():
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {"data": {"status": "processing"}}
+    with patch("generate_video.requests.get", return_value=mock_resp):
+        with patch("generate_video.time.sleep"):
+            with pytest.raises(TimeoutError):
+                poll_video_result("task-abc-123", poll_interval=1, timeout=2)
+
+
+# ── generate_video ────────────────────────────────────────────────────────────
+
+def test_generate_video_combines_submit_and_poll(tmp_path):
+    img_file = tmp_path / "test.jpg"
+    img_file.write_bytes(b"\xff\xd8\xff")
+
+    with patch("generate_video.submit_video_task", return_value="task-xyz") as mock_submit:
+        with patch("generate_video.poll_video_result", return_value="https://cdn.example.com/out.mp4") as mock_poll:
+            url = generate_video(str(img_file), "a dog running", duration=7, resolution="480p")
+
+    mock_submit.assert_called_once_with(str(img_file), "a dog running", 7, "480p")
+    mock_poll.assert_called_once_with("task-xyz")
+    assert url == "https://cdn.example.com/out.mp4"
