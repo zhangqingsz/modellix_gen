@@ -306,7 +306,7 @@ class App:
 
     def _run_check_t2i(self):
         try:
-            new_t2i, _ = find_new_models(MODELS, VIDEO_MODELS)
+            new_t2i, _ = find_new_models(dict(MODELS), dict(VIDEO_MODELS))
         except Exception as e:
             self.root.after(0, self._on_check_error, "t2i", str(e))
             return
@@ -323,6 +323,9 @@ class App:
         for label, api_path in selected:
             MODELS[label] = api_path
         self._model_combo.config(values=list(MODELS.keys()))
+        count = len(selected)
+        if count:
+            self._set_status(f"Added {count} model(s).")
 
     def _on_check_i2v(self):
         self._check_i2v_btn.config(state="disabled", text="Checking\u2026")
@@ -330,7 +333,7 @@ class App:
 
     def _run_check_i2v(self):
         try:
-            _, new_i2v = find_new_models(MODELS, VIDEO_MODELS)
+            _, new_i2v = find_new_models(dict(MODELS), dict(VIDEO_MODELS))
         except Exception as e:
             self.root.after(0, self._on_check_error, "i2v", str(e))
             return
@@ -347,6 +350,9 @@ class App:
         for label, api_path in selected:
             VIDEO_MODELS[label] = api_path
         self._video_model_combo.config(values=list(VIDEO_MODELS.keys()))
+        count = len(selected)
+        if count:
+            self._set_video_status(f"Added {count} model(s).")
 
     def _on_check_error(self, tab: str, message: str):
         msg = f"Could not reach Modellix docs. Check your connection.\n({message})"
