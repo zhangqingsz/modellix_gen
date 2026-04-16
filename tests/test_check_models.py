@@ -83,3 +83,77 @@ def test_make_label_uses_api_path_format():
     assert _make_label("alibaba", "wan2.6-t2i") == "Alibaba \u2014 Wan2.6 T2I"
     assert _make_label("google", "veo-3.1-i2v") == "Google \u2014 Veo 3.1 I2V"
     assert _make_label("kling", "kling-v1.5-i2v") == "Kuaishou \u2014 Kling V1.5 I2V"
+
+from check_models import _fetch_api_path, find_new_models
+
+
+def test_fetch_api_path_extracts_path():
+    mock_resp = MagicMock()
+    mock_resp.text = "some content\n/wan2.6-t2i/async\nmore content"
+
+    with patch("check_models.requests.get", return_value=mock_resp):
+        result = _fetch_api_path("alibaba", "wan-2-6-t2i")
+
+    assert result == "alibaba/wan2.6-t2i"
+
+
+def test_fetch_api_path_returns_none_on_error():
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status.side_effect = Exception("HTTP 404")
+
+    with patch("check_models.requests.get", return_value=mock_resp):
+        result = _fetch_api_path("alibaba", "no-such-model-t2i")
+
+    assert result is None
+
+
+def test_fetch_api_path_returns_none_when_no_path_in_content():
+    mock_resp = MagicMock()
+    mock_resp.text = "no async path here"
+
+    with patch("check_models.requests.get", return_value=mock_resp):
+        result = _fetch_api_path("alibaba", "wan-2-6-t2i")
+
+    assert result is None
+
+
+def test_find_new_models_returns_new_entries():
+    existing_t2i = {"Alibaba — Wan 2.6 T2I": "alibaba/wan2.6-t2i"}
+    existing_i2v = {}
+
+    def fake_fetch_slugs():
+        return {
+            "alibaba": ["wan-2-6-t2i", "wan-2-7-t2i"],   # wan-2-6 known; wan-2-7 new
+            "bytedance": ["seedream-4-0-i2v"],              # new i2v
+        }
+
+    def fake_fetch_api_path(provider, slug):
+        paths = {
+            ("alibaba", "wan-2-7-t2i"): "alibaba/wan2.7-t2i",
+            ("bytedance", "seedream-4-0-i2v"): "bytedance/seedream-4.0-i2v",
+        }
+        return paths.get((provider, slug))
+
+    with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
+        with patch("check_models._fetch_api_path", side_effect=fake_fetch_api_path):
+            new_t2i, new_i2v = find_new_models(existing_t2i, existing_i2v)
+
+    assert len(new_t2i) == 1
+    assert new_t2i[0][1] == "alibaba/wan2.7-t2i"
+    assert len(new_i2v) == 1
+    assert new_i2v[0][1] == "bytedance/seedream-4.0-i2v"
+
+
+def test_find_new_models_skips_failed_fetch():
+    existing_t2i = {}
+    existing_i2v = {}
+
+    def fake_fetch_slugs():
+        return {"alibaba": ["wan-2-7-t2i"]}
+
+    with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
+        with patch("check_models._fetch_api_path", return_value=None):
+            new_t2i, new_i2v = find_new_models(existing_t2i, existing_i2v)
+
+    assert new_t2i == []
+    assert new_i2v == []

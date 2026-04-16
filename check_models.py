@@ -65,3 +65,83 @@ def fetch_model_slugs() -> dict[str, list[str]]:
         result.setdefault(provider, []).append(slug)
 
     return result
+
+
+def _fetch_api_path(provider: str, slug: str) -> Optional[str]:
+    """Fetch a model's doc page and extract its exact API path.
+
+    Returns provider/model-path (e.g. 'alibaba/wan2.6-t2i') or None on failure.
+    """
+    url = f"https://docs.modellix.ai/{provider}/{slug}.md"
+    try:
+        resp = requests.get(url, timeout=15)
+        resp.raise_for_status()
+    except Exception:
+        return None
+
+    m = re.search(r"/([\w][\w.\-]+)/async", resp.text)
+    if m:
+        return f"{provider}/{m.group(1)}"
+    return None
+
+
+def find_new_models(
+    existing_t2i: dict[str, str],
+    existing_i2v: dict[str, str],
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Compare Modellix docs against existing model dicts.
+
+    Returns (new_t2i, new_i2v) where each entry is (display_label, api_path).
+    Results are sorted alphabetically by display label.
+    """
+    slugs_by_provider = fetch_model_slugs()
+
+    known_t2i = {_normalize_key(path) for path in existing_t2i.values()}
+    known_i2v = {_normalize_key(path) for path in existing_i2v.values()}
+
+    new_t2i_slugs: list[tuple[str, str]] = []
+    new_i2v_slugs: list[tuple[str, str]] = []
+
+    for provider, slugs in slugs_by_provider.items():
+        for slug in slugs:
+            norm = f"{provider}/{_normalize(slug)}"
+            if slug.endswith("-t2i") and norm not in known_t2i:
+                new_t2i_slugs.append((provider, slug))
+            elif slug.endswith("-i2v") and norm not in known_i2v:
+                new_i2v_slugs.append((provider, slug))
+
+    all_slugs = [("t2i", ps) for ps in new_t2i_slugs] + [("i2v", ps) for ps in new_i2v_slugs]
+
+    new_t2i: list[tuple[str, str]] = []
+    new_i2v: list[tuple[str, str]] = []
+
+    if not all_slugs:
+        return new_t2i, new_i2v
+
+    def resolve(kind_provider_slug: tuple) -> Optional[tuple]:
+        kind, provider, slug = kind_provider_slug
+        api_path = _fetch_api_path(provider, slug)
+        if api_path is None:
+            return None
+        model_part = api_path.split("/", 1)[1]
+        label = _make_label(provider, model_part)
+        return kind, (label, api_path)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [
+            executor.submit(resolve, (kind, provider, slug))
+            for kind, (provider, slug) in all_slugs
+        ]
+        for future in concurrent.futures.as_completed(futures):
+            result = future.result()
+            if result is None:
+                continue
+            kind, entry = result
+            if kind == "t2i":
+                new_t2i.append(entry)
+            else:
+                new_i2v.append(entry)
+
+    new_t2i.sort()
+    new_i2v.sort()
+    return new_t2i, new_i2v
