@@ -1,5 +1,5 @@
 """
-Modellix Generator — Tkinter UI
+ModellinGen — Tkinter UI
 Run: python3 app.py
 """
 
@@ -12,16 +12,17 @@ from tkinter import filedialog, ttk
 import requests
 from PIL import Image, ImageTk
 
-from generate_image import generate_image, MODELS, MODEL_LABELS, LABEL_TO_KEY
-from generate_video import generate_video as generate_video_fn
+from generate_image import generate_image, MODELS
+from generate_video import generate_video as generate_video_fn, VIDEO_MODELS, DEFAULT_VIDEO_MODEL
+from check_models import find_new_models
 
 
 class App:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("Modellix Generator")
+        self.root.title("ModellinGen")
         self.root.resizable(False, False)
-        self.root.geometry("500x680")
+        self.root.geometry("680x680")
 
         self._photo = None
         self._destroyed = False
@@ -49,19 +50,29 @@ class App:
 
         tk.Label(
             tab,
-            text="Modellix Image Generator",
+            text="ModellinGen",
             font=("Helvetica", 16, "bold"),
         ).pack(**pad)
 
         tk.Label(tab, text="Prompt", anchor="w").pack(fill="x", padx=16)
-        self.prompt_box = tk.Text(tab, width=55, height=4, wrap="word")
+        self.prompt_box = tk.Text(tab, width=72, height=4, wrap="word")
         self.prompt_box.pack(**pad)
         self._set_placeholder()
 
         tk.Label(tab, text="Model", anchor="w").pack(fill="x", padx=16)
-        model_labels = list(MODEL_LABELS.values())
+        model_labels = list(MODELS.keys())
         self.model_var = tk.StringVar(value=model_labels[0])
-        ttk.OptionMenu(tab, self.model_var, model_labels[0], *model_labels).pack(**pad)
+        self._model_combo = ttk.Combobox(
+            tab, textvariable=self.model_var, values=model_labels, state="readonly", width=58
+        )
+        self._model_combo.pack(**pad)
+        self._check_t2i_btn = tk.Button(
+            tab,
+            text="Check for new models",
+            command=self._on_check_t2i,
+            cursor="hand2",
+        )
+        self._check_t2i_btn.pack(padx=16, pady=(0, 4), anchor="w")
 
         self.gen_btn = tk.Button(
             tab,
@@ -76,8 +87,11 @@ class App:
         )
         self.gen_btn.pack(padx=16, pady=12, fill="x")
 
-        self.status_var = tk.StringVar(value="")
-        tk.Label(tab, textvariable=self.status_var, fg="gray").pack(**pad)
+        self.status_box = tk.Text(
+            tab, height=2, wrap="word", relief="flat",
+            font=("Helvetica", 11), fg="gray", state="disabled",
+        )
+        self.status_box.pack(padx=16, pady=4, fill="x")
 
         self.image_label = tk.Label(tab)
         self.image_label.pack(**pad)
@@ -95,7 +109,7 @@ class App:
 
         # Prompt
         tk.Label(tab, text="Prompt", anchor="w").pack(fill="x", padx=16)
-        self._video_prompt_box = tk.Text(tab, width=55, height=4, wrap="word")
+        self._video_prompt_box = tk.Text(tab, width=72, height=4, wrap="word")
         self._video_prompt_box.pack(**pad)
         self._set_video_placeholder()
 
@@ -113,6 +127,22 @@ class App:
             padx=16, pady=4, anchor="w"
         )
 
+        # Model
+        tk.Label(tab, text="Model", anchor="w").pack(fill="x", padx=16)
+        video_model_labels = list(VIDEO_MODELS.keys())
+        self._video_model_var = tk.StringVar(value=DEFAULT_VIDEO_MODEL)
+        self._video_model_combo = ttk.Combobox(
+            tab, textvariable=self._video_model_var, values=video_model_labels, state="readonly", width=44
+        )
+        self._video_model_combo.pack(padx=16, pady=4)
+        self._check_i2v_btn = tk.Button(
+            tab,
+            text="Check for new models",
+            command=self._on_check_i2v,
+            cursor="hand2",
+        )
+        self._check_i2v_btn.pack(padx=16, pady=(0, 4), anchor="w")
+
         # Generate button (disabled until image is picked)
         self._video_gen_btn = tk.Button(
             tab,
@@ -129,8 +159,25 @@ class App:
         self._video_gen_btn.pack(padx=16, pady=12, fill="x")
 
         # Status
-        self._video_status_var = tk.StringVar(value="")
-        tk.Label(tab, textvariable=self._video_status_var, fg="gray", wraplength=460).pack(**pad)
+        self._video_status_box = tk.Text(
+            tab, height=2, wrap="word", relief="flat",
+            font=("Helvetica", 11), fg="gray", state="disabled",
+        )
+        self._video_status_box.pack(padx=16, pady=4, fill="x")
+
+    # --- Status helpers ---
+
+    def _set_status(self, text: str, color: str = "gray"):
+        self.status_box.config(state="normal")
+        self.status_box.delete("1.0", "end")
+        self.status_box.insert("1.0", text)
+        self.status_box.config(state="disabled", fg=color)
+
+    def _set_video_status(self, text: str, color: str = "gray"):
+        self._video_status_box.config(state="normal")
+        self._video_status_box.delete("1.0", "end")
+        self._video_status_box.insert("1.0", text)
+        self._video_status_box.config(state="disabled", fg=color)
 
     # --- Placeholder helpers ---
 
@@ -189,29 +236,30 @@ class App:
     def _on_video_generate(self):
         prompt = self._video_prompt_box.get("1.0", "end").strip()
         if not prompt or self._video_placeholder_active:
-            self._video_status_var.set("Please enter a prompt.")
+            self._set_video_status("Please enter a prompt.")
             return
 
         if not self._image_path:
-            self._video_status_var.set("Please select an input image.")
+            self._set_video_status("Please select an input image.")
             return
 
         self._video_gen_btn.config(state="disabled")
-        self._video_status_var.set("Generating… this may take a few minutes.")
+        self._set_video_status("Generating… this may take a few minutes.")
 
         duration = self._duration_var.get()
         resolution = self._resolution_var.get()
+        model_label = self._video_model_var.get()
         threading.Thread(
             target=self._run_video_generation,
-            args=(self._image_path, prompt, duration, resolution),
+            args=(self._image_path, prompt, model_label, duration, resolution),
             daemon=True,
         ).start()
 
     def _run_video_generation(
-        self, image_path: str, prompt: str, duration: int, resolution: str
+        self, image_path: str, prompt: str, model_label: str, duration: int, resolution: str
     ):
         try:
-            video_url = generate_video_fn(image_path, prompt, duration, resolution)
+            video_url = generate_video_fn(image_path, prompt, model_label, duration, resolution)
             response = requests.get(video_url, timeout=60)
             response.raise_for_status()
             video_bytes = response.content
@@ -230,7 +278,7 @@ class App:
             initialfile="output.mp4",
         )
         if not save_path:
-            self._video_status_var.set("Save cancelled.")
+            self._set_video_status("Save cancelled.")
             self._video_gen_btn.config(state="normal")
             return
 
@@ -241,30 +289,89 @@ class App:
             self._on_video_error(f"Failed to save video: {e}")
             return
 
-        self._video_status_var.set(f"Saved: {save_path}")
+        self._set_video_status(f"Saved: {save_path}")
         self._video_gen_btn.config(state="normal")
 
     def _on_video_error(self, message: str):
         if self._destroyed:
             return
-        self._video_status_var.set(message)
+        self._set_video_status(message)
         self._video_gen_btn.config(state="normal")
+
+    # --- Check for new models ---
+
+    def _on_check_t2i(self):
+        self._check_t2i_btn.config(state="disabled", text="Checking\u2026")
+        threading.Thread(target=self._run_check_t2i, daemon=True).start()
+
+    def _run_check_t2i(self):
+        try:
+            new_t2i, _ = find_new_models(MODELS, VIDEO_MODELS)
+        except Exception as e:
+            self.root.after(0, self._on_check_error, "t2i", str(e))
+            return
+        self.root.after(0, self._on_check_t2i_done, new_t2i)
+
+    def _on_check_t2i_done(self, new_t2i: list):
+        self._check_t2i_btn.config(state="normal", text="Check for new models")
+        if not new_t2i:
+            self._set_status("No new models found.")
+            return
+        NewModelsDialog(self.root, new_t2i, [], self._add_t2i_models)
+
+    def _add_t2i_models(self, selected: list):
+        for label, api_path in selected:
+            MODELS[label] = api_path
+        self._model_combo.config(values=list(MODELS.keys()))
+
+    def _on_check_i2v(self):
+        self._check_i2v_btn.config(state="disabled", text="Checking\u2026")
+        threading.Thread(target=self._run_check_i2v, daemon=True).start()
+
+    def _run_check_i2v(self):
+        try:
+            _, new_i2v = find_new_models(MODELS, VIDEO_MODELS)
+        except Exception as e:
+            self.root.after(0, self._on_check_error, "i2v", str(e))
+            return
+        self.root.after(0, self._on_check_i2v_done, new_i2v)
+
+    def _on_check_i2v_done(self, new_i2v: list):
+        self._check_i2v_btn.config(state="normal", text="Check for new models")
+        if not new_i2v:
+            self._set_video_status("No new models found.")
+            return
+        NewModelsDialog(self.root, [], new_i2v, self._add_i2v_models)
+
+    def _add_i2v_models(self, selected: list):
+        for label, api_path in selected:
+            VIDEO_MODELS[label] = api_path
+        self._video_model_combo.config(values=list(VIDEO_MODELS.keys()))
+
+    def _on_check_error(self, tab: str, message: str):
+        msg = f"Could not reach Modellix docs. Check your connection.\n({message})"
+        if tab == "t2i":
+            self._check_t2i_btn.config(state="normal", text="Check for new models")
+            self._set_status(msg)
+        else:
+            self._check_i2v_btn.config(state="normal", text="Check for new models")
+            self._set_video_status(msg)
 
     # --- Generation ---
 
     def _on_generate(self):
         prompt = self.prompt_box.get("1.0", "end").strip()
         if not prompt or self._placeholder_active:
-            self.status_var.set("Please enter a prompt.")
+            self._set_status("Please enter a prompt.")
             return
 
         self.gen_btn.config(state="disabled")
-        self.status_var.set("Generating…")
+        self._set_status("Generating…")
         self.image_label.config(image="")
         self._photo = None
 
-        model_key = LABEL_TO_KEY[self.model_var.get()]
-        threading.Thread(target=self._run_generation, args=(prompt, model_key), daemon=True).start()
+        model_label = self.model_var.get()
+        threading.Thread(target=self._run_generation, args=(prompt, model_label), daemon=True).start()
 
     def _run_generation(self, prompt: str, model_key: str):
         try:
@@ -299,19 +406,19 @@ class App:
 
         self._photo = ImageTk.PhotoImage(img)
         self.image_label.config(image=self._photo)
-        self.status_var.set("Done!")
+        self._set_status("Done!")
         self.gen_btn.config(state="normal")
 
     def _on_no_image(self):
         if self._destroyed:
             return
-        self.status_var.set("No image returned")
+        self._set_status("No image returned")
         self.gen_btn.config(state="normal")
 
     def _on_error(self, message: str):
         if self._destroyed:
             return
-        self.status_var.set(message)
+        self._set_status(message)
         self.gen_btn.config(state="normal")
 
     def _on_close(self):
