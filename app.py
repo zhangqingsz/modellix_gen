@@ -17,6 +17,94 @@ from generate_video import generate_video as generate_video_fn, VIDEO_MODELS, DE
 from check_models import find_new_models
 
 
+class NewModelsDialog(tk.Toplevel):
+    """Modal checklist dialog for selecting new models to add."""
+
+    def __init__(
+        self,
+        parent: tk.Tk,
+        new_t2i: list,
+        new_i2v: list,
+        on_add,
+    ):
+        super().__init__(parent)
+        self.title("New Models Available")
+        self.resizable(False, False)
+        self._vars: dict = {}
+        self._on_add = on_add
+        self._build(new_t2i, new_i2v)
+        self.grab_set()
+        self.focus_set()
+
+    def _build(self, new_t2i: list, new_i2v: list):
+        tk.Label(self, text="New models found:", font=("Helvetica", 12, "bold")).pack(
+            anchor="w", padx=16, pady=(12, 4)
+        )
+
+        # Scrollable checklist
+        container = tk.Frame(self)
+        container.pack(fill="both", expand=True, padx=16)
+
+        canvas = tk.Canvas(container, width=480, height=280)
+        scrollbar = ttk.Scrollbar(container, orient="vertical", command=canvas.yview)
+        inner = tk.Frame(canvas)
+        inner.bind(
+            "<Configure>",
+            lambda e: canvas.configure(scrollregion=canvas.bbox("all")),
+        )
+        canvas.create_window((0, 0), window=inner, anchor="nw")
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        def _add_section(title: str, entries: list):
+            tk.Label(inner, text=title, font=("Helvetica", 10, "bold"), fg="gray").pack(
+                anchor="w", pady=(8, 2)
+            )
+            for label, api_path in entries:
+                var = tk.BooleanVar(value=True)
+                self._vars[(label, api_path)] = var
+                tk.Checkbutton(inner, text=label, variable=var, anchor="w").pack(
+                    fill="x", padx=4
+                )
+
+        if new_t2i:
+            _add_section("Text \u2192 Image", new_t2i)
+        if new_i2v:
+            _add_section("Image \u2192 Video", new_i2v)
+
+        # Buttons
+        btn_row = tk.Frame(self)
+        btn_row.pack(fill="x", padx=16, pady=10)
+        tk.Button(btn_row, text="Select All", command=self._select_all).pack(side="left")
+        tk.Button(btn_row, text="Deselect All", command=self._deselect_all).pack(
+            side="left", padx=6
+        )
+        tk.Button(
+            btn_row,
+            text="Add Selected",
+            command=self._add_selected,
+            font=("Helvetica", 11, "bold"),
+        ).pack(side="right")
+
+    def _select_all(self):
+        for var in self._vars.values():
+            var.set(True)
+
+    def _deselect_all(self):
+        for var in self._vars.values():
+            var.set(False)
+
+    def _add_selected(self):
+        selected = [
+            (label, api_path)
+            for (label, api_path), var in self._vars.items()
+            if var.get()
+        ]
+        self._on_add(selected)
+        self.destroy()
+
+
 class App:
     def __init__(self, root: tk.Tk):
         self.root = root
