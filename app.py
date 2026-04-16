@@ -12,7 +12,7 @@ from tkinter import filedialog, ttk
 import requests
 from PIL import Image, ImageTk
 
-from generate_image import generate_image, MODELS
+from generate_image import generate_image, MODELS, MODEL_LABELS, LABEL_TO_KEY
 from generate_video import generate_video as generate_video_fn
 
 
@@ -59,21 +59,22 @@ class App:
         self._set_placeholder()
 
         tk.Label(tab, text="Model", anchor="w").pack(fill="x", padx=16)
-        model_keys = list(MODELS.keys())
-        self.model_var = tk.StringVar(value=model_keys[0])
-        ttk.OptionMenu(tab, self.model_var, model_keys[0], *model_keys).pack(**pad)
+        model_labels = list(MODEL_LABELS.values())
+        self.model_var = tk.StringVar(value=model_labels[0])
+        ttk.OptionMenu(tab, self.model_var, model_labels[0], *model_labels).pack(**pad)
 
         self.gen_btn = tk.Button(
             tab,
-            text="Generate",
+            text="✦  Generate  ✦",
             command=self._on_generate,
-            bg="#4a90d9",
-            fg="white",
-            font=("Helvetica", 12, "bold"),
-            padx=12,
-            pady=6,
+            font=("Helvetica", 15, "bold"),
+            padx=20,
+            pady=10,
+            relief="raised",
+            bd=3,
+            cursor="hand2",
         )
-        self.gen_btn.pack(**pad)
+        self.gen_btn.pack(padx=16, pady=12, fill="x")
 
         self.status_var = tk.StringVar(value="")
         tk.Label(tab, textvariable=self.status_var, fg="gray").pack(**pad)
@@ -115,16 +116,17 @@ class App:
         # Generate button (disabled until image is picked)
         self._video_gen_btn = tk.Button(
             tab,
-            text="Generate Video",
+            text="✦  Generate Video  ✦",
             command=self._on_video_generate,
-            bg="#4a90d9",
-            fg="white",
-            font=("Helvetica", 12, "bold"),
-            padx=12,
-            pady=6,
+            font=("Helvetica", 15, "bold"),
+            padx=20,
+            pady=10,
+            relief="raised",
+            bd=3,
+            cursor="hand2",
             state="disabled",
         )
-        self._video_gen_btn.pack(**pad)
+        self._video_gen_btn.pack(padx=16, pady=12, fill="x")
 
         # Status
         self._video_status_var = tk.StringVar(value="")
@@ -261,7 +263,7 @@ class App:
         self.image_label.config(image="")
         self._photo = None
 
-        model_key = self.model_var.get()
+        model_key = LABEL_TO_KEY[self.model_var.get()]
         threading.Thread(target=self._run_generation, args=(prompt, model_key), daemon=True).start()
 
     def _run_generation(self, prompt: str, model_key: str):

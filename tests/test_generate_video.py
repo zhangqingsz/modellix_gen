@@ -43,7 +43,7 @@ def test_submit_video_task_returns_task_id(tmp_path):
     assert payload["duration"] == 5
     assert payload["resolution"] == "720p"
     assert payload["image"][0]["role"] == "first_frame"
-    assert payload["image"][0]["data"].startswith("data:image/jpeg;base64,")
+    assert payload["image"][0]["url"].startswith("data:image/jpeg;base64,")
 
 
 def test_submit_video_task_raises_on_http_error(tmp_path):

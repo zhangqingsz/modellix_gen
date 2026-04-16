@@ -38,7 +38,7 @@ def submit_video_task(
     }
     payload = {
         "prompt": prompt,
-        "image": [{"role": "first_frame", "data": _encode_image(image_path)}],
+        "image": [{"url": _encode_image(image_path), "role": "first_frame"}],
         "duration": duration,
         "resolution": resolution,
     }
