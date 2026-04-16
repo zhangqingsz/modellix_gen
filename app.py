@@ -28,11 +28,19 @@ class NewModelsDialog(tk.Toplevel):
         on_add,
     ):
         super().__init__(parent)
+        self.transient(parent)
         self.title("New Models Available")
-        self.resizable(False, False)
+        self.resizable(True, True)
+        self.minsize(500, 350)
         self._vars: dict = {}
         self._on_add = on_add
         self._build(new_t2i, new_i2v)
+        self.update_idletasks()
+        pw = parent.winfo_rootx() + parent.winfo_width() // 2
+        ph = parent.winfo_rooty() + parent.winfo_height() // 2
+        w = self.winfo_width()
+        h = self.winfo_height()
+        self.geometry(f"+{pw - w // 2}+{ph - h // 2}")
         self.grab_set()
         self.focus_set()
 
@@ -56,6 +64,12 @@ class NewModelsDialog(tk.Toplevel):
         canvas.configure(yscrollcommand=scrollbar.set)
         canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+
+        def _on_mousewheel(event):
+            canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+        canvas.bind("<MouseWheel>", _on_mousewheel)
+        inner.bind("<MouseWheel>", _on_mousewheel)
 
         def _add_section(title: str, entries: list):
             tk.Label(inner, text=title, font=("Helvetica", 10, "bold"), fg="gray").pack(
@@ -101,6 +115,8 @@ class NewModelsDialog(tk.Toplevel):
             for (label, api_path), var in self._vars.items()
             if var.get()
         ]
+        if not selected:
+            return
         self._on_add(selected)
         self.destroy()
 
