@@ -31,7 +31,11 @@ def _normalize_key(api_path: str) -> str:
 
 
 def _make_label(provider: str, model_path: str) -> str:
-    """Generate a display label from provider and the model portion of an API path."""
+    """Generate a display label from provider and the model portion of an API path.
+
+    model_path must be the segment after the provider slash in an API path
+    (e.g. 'wan2.6-t2i', 'seedream-4.0-i2v') — not a raw doc slug.
+    """
     friendly = PROVIDER_LABELS.get(provider, provider.title())
     words = model_path.split("-")
     formatted = []

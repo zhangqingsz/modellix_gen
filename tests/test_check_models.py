@@ -59,3 +59,27 @@ def test_fetch_model_slugs_raises_on_http_error():
     with patch("check_models.requests.get", return_value=mock_resp):
         with pytest.raises(Exception, match="HTTP 500"):
             fetch_model_slugs()
+
+
+def test_fetch_model_slugs_includes_google_i2v():
+    mock_resp = MagicMock()
+    mock_resp.text = SAMPLE_LLMS_TXT
+
+    with patch("check_models.requests.get", return_value=mock_resp):
+        result = fetch_model_slugs()
+
+    assert "veo-3-1-i2v" in result.get("google", [])
+
+
+def test_fetch_model_slugs_raises_on_connection_error():
+    with patch("check_models.requests.get", side_effect=Exception("connection refused")):
+        with pytest.raises(Exception, match="connection refused"):
+            fetch_model_slugs()
+
+
+def test_make_label_uses_api_path_format():
+    # _make_label receives the model part of an API path, which uses dots for versions
+    # e.g. "wan2.6-t2i" (not the raw slug "wan-2-6-t2i")
+    assert _make_label("alibaba", "wan2.6-t2i") == "Alibaba \u2014 Wan2.6 T2I"
+    assert _make_label("google", "veo-3.1-i2v") == "Google \u2014 Veo 3.1 I2V"
+    assert _make_label("kling", "kling-v1.5-i2v") == "Kuaishou \u2014 Kling V1.5 I2V"
