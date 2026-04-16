@@ -14,7 +14,7 @@ from PIL import Image, ImageTk
 
 from generate_image import generate_image, MODELS
 from generate_video import generate_video as generate_video_fn, VIDEO_MODELS, DEFAULT_VIDEO_MODEL
-from check_models import find_new_models
+from check_models import find_model_changes
 
 
 class NewModelsDialog(tk.Toplevel):
@@ -25,7 +25,9 @@ class NewModelsDialog(tk.Toplevel):
         parent: tk.Tk,
         new_t2i: list,
         new_i2v: list,
-        on_add,
+        removed_t2i: list,
+        removed_i2v: list,
+        on_apply,
     ):
         super().__init__(parent)
         self.transient(parent)
@@ -33,8 +35,9 @@ class NewModelsDialog(tk.Toplevel):
         self.resizable(True, True)
         self.minsize(500, 350)
         self._vars: dict = {}
-        self._on_add = on_add
-        self._build(new_t2i, new_i2v)
+        self._remove_vars: dict = {}
+        self._on_add = on_apply
+        self._build(new_t2i, new_i2v, removed_t2i, removed_i2v)
         self.update_idletasks()
         pw = parent.winfo_rootx() + parent.winfo_width() // 2
         ph = parent.winfo_rooty() + parent.winfo_height() // 2
@@ -44,7 +47,7 @@ class NewModelsDialog(tk.Toplevel):
         self.grab_set()
         self.focus_set()
 
-    def _build(self, new_t2i: list, new_i2v: list):
+    def _build(self, new_t2i: list, new_i2v: list, removed_t2i: list, removed_i2v: list):
         tk.Label(self, text="New models found:", font=("Helvetica", 12, "bold")).pack(
             anchor="w", padx=16, pady=(12, 4)
         )
@@ -87,6 +90,21 @@ class NewModelsDialog(tk.Toplevel):
         if new_i2v:
             _add_section("Image \u2192 Video", new_i2v)
 
+        def _add_removed_section(title: str, entries: list):
+            tk.Label(inner, text=title, font=("Helvetica", 10, "bold"), fg="#cc4444").pack(
+                anchor="w", pady=(8, 2)
+            )
+            for label, api_path in entries:
+                var = tk.BooleanVar(value=False)
+                self._remove_vars[(label, api_path)] = var
+                tk.Checkbutton(inner, text=label, variable=var, anchor="w",
+                               fg="#cc4444").pack(fill="x", padx=4)
+
+        if removed_t2i:
+            _add_removed_section("Removed \u2014 Text \u2192 Image", removed_t2i)
+        if removed_i2v:
+            _add_removed_section("Removed \u2014 Image \u2192 Video", removed_i2v)
+
         # Buttons
         btn_row = tk.Frame(self)
         btn_row.pack(fill="x", padx=16, pady=10)
@@ -96,28 +114,37 @@ class NewModelsDialog(tk.Toplevel):
         )
         tk.Button(
             btn_row,
-            text="Add Selected",
-            command=self._add_selected,
+            text="Apply Changes",
+            command=self._apply_changes,
             font=("Helvetica", 11, "bold"),
         ).pack(side="right")
 
     def _select_all(self):
         for var in self._vars.values():
             var.set(True)
+        for var in self._remove_vars.values():
+            var.set(True)
 
     def _deselect_all(self):
         for var in self._vars.values():
             var.set(False)
+        for var in self._remove_vars.values():
+            var.set(False)
 
-    def _add_selected(self):
-        selected = [
+    def _apply_changes(self):
+        to_add = [
             (label, api_path)
             for (label, api_path), var in self._vars.items()
             if var.get()
         ]
-        if not selected:
+        to_remove = [
+            (label, api_path)
+            for (label, api_path), var in self._remove_vars.items()
+            if var.get()
+        ]
+        if not to_add and not to_remove:
             return
-        self._on_add(selected)
+        self._on_add(to_add, to_remove)
         self.destroy()
 
 
@@ -172,7 +199,7 @@ class App:
         self._model_combo.pack(**pad)
         self._check_t2i_btn = tk.Button(
             tab,
-            text="Check for new models",
+            text="Check for updates",
             command=self._on_check_t2i,
             cursor="hand2",
         )
@@ -241,7 +268,7 @@ class App:
         self._video_model_combo.pack(padx=16, pady=4)
         self._check_i2v_btn = tk.Button(
             tab,
-            text="Check for new models",
+            text="Check for updates",
             command=self._on_check_i2v,
             cursor="hand2",
         )
@@ -410,26 +437,33 @@ class App:
 
     def _run_check_t2i(self):
         try:
-            new_t2i, _ = find_new_models(dict(MODELS), dict(VIDEO_MODELS))
+            new_t2i, _, removed_t2i, _ = find_model_changes(dict(MODELS), dict(VIDEO_MODELS))
         except Exception as e:
             self.root.after(0, self._on_check_error, "t2i", str(e))
             return
-        self.root.after(0, self._on_check_t2i_done, new_t2i)
+        self.root.after(0, self._on_check_t2i_done, new_t2i, removed_t2i)
 
-    def _on_check_t2i_done(self, new_t2i: list):
-        self._check_t2i_btn.config(state="normal", text="Check for new models")
-        if not new_t2i:
-            self._set_status("No new models found.")
+    def _on_check_t2i_done(self, new_t2i: list, removed_t2i: list):
+        self._check_t2i_btn.config(state="normal", text="Check for updates")
+        if not new_t2i and not removed_t2i:
+            self._set_status("Model list is up to date.")
             return
-        NewModelsDialog(self.root, new_t2i, [], self._add_t2i_models)
+        NewModelsDialog(self.root, new_t2i, [], removed_t2i, [], self._apply_t2i_changes)
 
-    def _add_t2i_models(self, selected: list):
-        for label, api_path in selected:
+    def _apply_t2i_changes(self, to_add: list, to_remove: list):
+        for label, api_path in to_add:
             MODELS[label] = api_path
+        for label, _ in to_remove:
+            MODELS.pop(label, None)
         self._model_combo.config(values=list(MODELS.keys()))
-        count = len(selected)
-        if count:
-            self._set_status(f"Added {count} model(s).")
+        added, removed = len(to_add), len(to_remove)
+        parts = []
+        if added:
+            parts.append(f"Added {added}")
+        if removed:
+            parts.append(f"removed {removed}")
+        if parts:
+            self._set_status(f"{', '.join(parts)} model(s).")
 
     def _on_check_i2v(self):
         self._check_i2v_btn.config(state="disabled", text="Checking\u2026")
@@ -437,34 +471,41 @@ class App:
 
     def _run_check_i2v(self):
         try:
-            _, new_i2v = find_new_models(dict(MODELS), dict(VIDEO_MODELS))
+            _, new_i2v, _, removed_i2v = find_model_changes(dict(MODELS), dict(VIDEO_MODELS))
         except Exception as e:
             self.root.after(0, self._on_check_error, "i2v", str(e))
             return
-        self.root.after(0, self._on_check_i2v_done, new_i2v)
+        self.root.after(0, self._on_check_i2v_done, new_i2v, removed_i2v)
 
-    def _on_check_i2v_done(self, new_i2v: list):
-        self._check_i2v_btn.config(state="normal", text="Check for new models")
-        if not new_i2v:
-            self._set_video_status("No new models found.")
+    def _on_check_i2v_done(self, new_i2v: list, removed_i2v: list):
+        self._check_i2v_btn.config(state="normal", text="Check for updates")
+        if not new_i2v and not removed_i2v:
+            self._set_video_status("Model list is up to date.")
             return
-        NewModelsDialog(self.root, [], new_i2v, self._add_i2v_models)
+        NewModelsDialog(self.root, [], new_i2v, [], removed_i2v, self._apply_i2v_changes)
 
-    def _add_i2v_models(self, selected: list):
-        for label, api_path in selected:
+    def _apply_i2v_changes(self, to_add: list, to_remove: list):
+        for label, api_path in to_add:
             VIDEO_MODELS[label] = api_path
+        for label, _ in to_remove:
+            VIDEO_MODELS.pop(label, None)
         self._video_model_combo.config(values=list(VIDEO_MODELS.keys()))
-        count = len(selected)
-        if count:
-            self._set_video_status(f"Added {count} model(s).")
+        added, removed = len(to_add), len(to_remove)
+        parts = []
+        if added:
+            parts.append(f"Added {added}")
+        if removed:
+            parts.append(f"removed {removed}")
+        if parts:
+            self._set_video_status(f"{', '.join(parts)} model(s).")
 
     def _on_check_error(self, tab: str, message: str):
         msg = f"Could not reach Modellix docs. Check your connection.\n({message})"
         if tab == "t2i":
-            self._check_t2i_btn.config(state="normal", text="Check for new models")
+            self._check_t2i_btn.config(state="normal", text="Check for updates")
             self._set_status(msg)
         else:
-            self._check_i2v_btn.config(state="normal", text="Check for new models")
+            self._check_i2v_btn.config(state="normal", text="Check for updates")
             self._set_video_status(msg)
 
     # --- Generation ---
