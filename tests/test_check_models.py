@@ -84,7 +84,7 @@ def test_make_label_uses_api_path_format():
     assert _make_label("google", "veo-3.1-i2v") == "Google \u2014 Veo 3.1 I2V"
     assert _make_label("kling", "kling-v1.5-i2v") == "Kuaishou \u2014 Kling V1.5 I2V"
 
-from check_models import _fetch_api_path, find_new_models
+from check_models import _fetch_api_path, find_model_changes
 
 
 def test_fetch_api_path_extracts_path():
@@ -136,7 +136,7 @@ def test_find_new_models_returns_new_entries():
 
     with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
         with patch("check_models._fetch_api_path", side_effect=fake_fetch_api_path):
-            new_t2i, new_i2v = find_new_models(existing_t2i, existing_i2v)
+            new_t2i, new_i2v, _, _ = find_model_changes(existing_t2i, existing_i2v)
 
     assert len(new_t2i) == 1
     assert new_t2i[0][1] == "alibaba/wan2.7-t2i"
@@ -153,7 +153,7 @@ def test_find_new_models_skips_failed_fetch():
 
     with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
         with patch("check_models._fetch_api_path", return_value=None):
-            new_t2i, new_i2v = find_new_models(existing_t2i, existing_i2v)
+            new_t2i, new_i2v, _, _ = find_model_changes(existing_t2i, existing_i2v)
 
     assert new_t2i == []
     assert new_i2v == []
@@ -167,9 +167,11 @@ def test_fetch_api_path_returns_none_on_connection_error():
 
 def test_find_new_models_returns_empty_when_no_docs_models():
     with patch("check_models.fetch_model_slugs", return_value={}):
-        new_t2i, new_i2v = find_new_models({}, {})
+        new_t2i, new_i2v, removed_t2i, removed_i2v = find_model_changes({}, {})
     assert new_t2i == []
     assert new_i2v == []
+    assert removed_t2i == []
+    assert removed_i2v == []
 
 
 def test_find_new_models_new_entry_has_correct_label():
@@ -184,8 +186,42 @@ def test_find_new_models_new_entry_has_correct_label():
 
     with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
         with patch("check_models._fetch_api_path", side_effect=fake_fetch_api_path):
-            new_t2i, _ = find_new_models(existing_t2i, existing_i2v)
+            new_t2i, _, _, _ = find_model_changes(existing_t2i, existing_i2v)
 
     assert len(new_t2i) == 1
     assert new_t2i[0][0] == "Alibaba \u2014 Wan2.7 T2I"
     assert new_t2i[0][1] == "alibaba/wan2.7-t2i"
+
+
+def test_find_model_changes_detects_removed_t2i():
+    existing_t2i = {
+        "Alibaba — Wan 2.6 T2I": "alibaba/wan2.6-t2i",
+        "Alibaba — Old Model T2I": "alibaba/old-model-t2i",  # not in docs
+    }
+    existing_i2v = {}
+
+    def fake_fetch_slugs():
+        return {"alibaba": ["wan-2-6-t2i"]}  # only wan2.6 present
+
+    with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
+        with patch("check_models._fetch_api_path", return_value=None):
+            _, _, removed_t2i, removed_i2v = find_model_changes(existing_t2i, existing_i2v)
+
+    assert len(removed_t2i) == 1
+    assert removed_t2i[0] == ("Alibaba — Old Model T2I", "alibaba/old-model-t2i")
+    assert removed_i2v == []
+
+
+def test_find_model_changes_no_removed_when_all_present():
+    existing_t2i = {"Alibaba — Wan 2.6 T2I": "alibaba/wan2.6-t2i"}
+    existing_i2v = {}
+
+    def fake_fetch_slugs():
+        return {"alibaba": ["wan-2-6-t2i"]}
+
+    with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
+        with patch("check_models._fetch_api_path", return_value=None):
+            _, _, removed_t2i, removed_i2v = find_model_changes(existing_t2i, existing_i2v)
+
+    assert removed_t2i == []
+    assert removed_i2v == []

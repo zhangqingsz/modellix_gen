@@ -86,14 +86,15 @@ def _fetch_api_path(provider: str, slug: str) -> Optional[str]:
         return None
 
 
-def find_new_models(
+def find_model_changes(
     existing_t2i: dict[str, str],
     existing_i2v: dict[str, str],
-) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[tuple[str, str]], list[tuple[str, str]]]:
     """Compare Modellix docs against existing model dicts.
 
-    Returns (new_t2i, new_i2v) where each entry is (display_label, api_path).
-    Results are sorted alphabetically by display label.
+    Returns (new_t2i, new_i2v, removed_t2i, removed_i2v) where each entry
+    is (display_label, api_path). Results are sorted alphabetically.
+    removed_* contains entries present locally but absent from the docs.
     """
     slugs_by_provider = fetch_model_slugs()
 
@@ -102,6 +103,16 @@ def find_new_models(
 
     new_t2i_slugs: list[tuple[str, str]] = []
     new_i2v_slugs: list[tuple[str, str]] = []
+
+    doc_t2i_keys: set[str] = set()
+    doc_i2v_keys: set[str] = set()
+    for provider, slugs in slugs_by_provider.items():
+        for slug in slugs:
+            norm = f"{provider}/{_normalize(slug)}"
+            if slug.endswith("-t2i"):
+                doc_t2i_keys.add(norm)
+            elif slug.endswith("-i2v"):
+                doc_i2v_keys.add(norm)
 
     for provider, slugs in slugs_by_provider.items():
         for slug in slugs:
@@ -116,8 +127,19 @@ def find_new_models(
     new_t2i: list[tuple[str, str]] = []
     new_i2v: list[tuple[str, str]] = []
 
+    removed_t2i: list[tuple[str, str]] = sorted(
+        (label, path)
+        for label, path in existing_t2i.items()
+        if _normalize_key(path) not in doc_t2i_keys
+    )
+    removed_i2v: list[tuple[str, str]] = sorted(
+        (label, path)
+        for label, path in existing_i2v.items()
+        if _normalize_key(path) not in doc_i2v_keys
+    )
+
     if not all_slugs:
-        return new_t2i, new_i2v
+        return new_t2i, new_i2v, removed_t2i, removed_i2v
 
     def resolve(kind_provider_slug: tuple) -> Optional[tuple]:
         kind, provider, slug = kind_provider_slug
@@ -148,4 +170,4 @@ def find_new_models(
 
     new_t2i.sort()
     new_i2v.sort()
-    return new_t2i, new_i2v
+    return new_t2i, new_i2v, removed_t2i, removed_i2v
