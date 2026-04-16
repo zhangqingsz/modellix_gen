@@ -10,6 +10,8 @@ import requests
 
 LLMS_TXT_URL = "https://docs.modellix.ai/llms.txt"
 
+_MAX_FETCH_WORKERS = 8
+
 PROVIDER_LABELS: dict[str, str] = {
     "alibaba": "Alibaba",
     "bytedance": "ByteDance",
@@ -126,13 +128,16 @@ def find_new_models(
         label = _make_label(provider, model_part)
         return kind, (label, api_path)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=_MAX_FETCH_WORKERS) as executor:
         futures = [
             executor.submit(resolve, (kind, provider, slug))
             for kind, (provider, slug) in all_slugs
         ]
         for future in concurrent.futures.as_completed(futures):
-            result = future.result()
+            try:
+                result = future.result()
+            except Exception:
+                continue
             if result is None:
                 continue
             kind, entry = result

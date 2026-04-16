@@ -157,3 +157,35 @@ def test_find_new_models_skips_failed_fetch():
 
     assert new_t2i == []
     assert new_i2v == []
+
+
+def test_fetch_api_path_returns_none_on_connection_error():
+    with patch("check_models.requests.get", side_effect=Exception("connection refused")):
+        result = _fetch_api_path("alibaba", "wan-2-6-t2i")
+    assert result is None
+
+
+def test_find_new_models_returns_empty_when_no_docs_models():
+    with patch("check_models.fetch_model_slugs", return_value={}):
+        new_t2i, new_i2v = find_new_models({}, {})
+    assert new_t2i == []
+    assert new_i2v == []
+
+
+def test_find_new_models_new_entry_has_correct_label():
+    existing_t2i = {}
+    existing_i2v = {}
+
+    def fake_fetch_slugs():
+        return {"alibaba": ["wan-2-7-t2i"]}
+
+    def fake_fetch_api_path(provider, slug):
+        return "alibaba/wan2.7-t2i"
+
+    with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
+        with patch("check_models._fetch_api_path", side_effect=fake_fetch_api_path):
+            new_t2i, _ = find_new_models(existing_t2i, existing_i2v)
+
+    assert len(new_t2i) == 1
+    assert new_t2i[0][0] == "Alibaba \u2014 Wan2.7 T2I"
+    assert new_t2i[0][1] == "alibaba/wan2.7-t2i"
