@@ -76,13 +76,12 @@ def _fetch_api_path(provider: str, slug: str) -> Optional[str]:
     try:
         resp = requests.get(url, timeout=15)
         resp.raise_for_status()
+        m = re.search(r"/([\w][\w.\-]+)/async", resp.text)
+        if m:
+            return f"{provider}/{m.group(1)}"
+        return None
     except Exception:
         return None
-
-    m = re.search(r"/([\w][\w.\-]+)/async", resp.text)
-    if m:
-        return f"{provider}/{m.group(1)}"
-    return None
 
 
 def find_new_models(
