@@ -130,12 +130,17 @@ def find_model_changes(
     removed_t2i: list[tuple[str, str]] = sorted(
         (label, path)
         for label, path in existing_t2i.items()
-        if _normalize_key(path) not in doc_t2i_keys
+        # Only flag removal for models whose path ends in -t2i; others (e.g.
+        # qwen-image) aren't tracked in llms.txt under that suffix and can't
+        # be reliably compared against the docs index.
+        if path.split("/", 1)[-1].endswith("-t2i")
+        and _normalize_key(path) not in doc_t2i_keys
     )
     removed_i2v: list[tuple[str, str]] = sorted(
         (label, path)
         for label, path in existing_i2v.items()
-        if _normalize_key(path) not in doc_i2v_keys
+        if path.split("/", 1)[-1].endswith("-i2v")
+        and _normalize_key(path) not in doc_i2v_keys
     )
 
     if not all_slugs:
