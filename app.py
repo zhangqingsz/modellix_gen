@@ -20,6 +20,7 @@ from models import MODELS, VIDEO_MODELS, DEFAULT_VIDEO_MODEL
 from check_models import find_model_changes
 
 USER_MODELS_FILE = pathlib.Path(__file__).parent / "user_models.json"
+MODEL_LOG_FILE = pathlib.Path(__file__).parent / "model_updates.log"
 
 
 def _load_user_models() -> None:
@@ -36,6 +37,18 @@ def _load_user_models() -> None:
             VIDEO_MODELS.update(data["i2v"])
     except Exception:
         pass  # corrupt file — silently fall back to hardcoded defaults
+
+
+def _append_log(lines: list[str]) -> None:
+    """Append timestamped lines to the model update log."""
+    import datetime
+    ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        with MODEL_LOG_FILE.open("a", encoding="utf-8") as f:
+            for line in lines:
+                f.write(f"[{ts}] {line}\n")
+    except Exception:
+        pass
 
 
 def _save_user_models() -> None:
@@ -482,16 +495,24 @@ class App:
 
     def _on_check_t2i_done(self, new_t2i: list, removed_t2i: list):
         self._check_t2i_btn.config(state="normal", text="Check for updates")
+        _append_log([
+            f"CHECK T2I: {len(new_t2i)} new, {len(removed_t2i)} removed"
+        ])
         if not new_t2i and not removed_t2i:
             self._set_status("Model list is up to date.")
             return
         NewModelsDialog(self.root, new_t2i, [], removed_t2i, [], self._apply_t2i_changes)
 
     def _apply_t2i_changes(self, to_add: list, to_remove: list):
+        log_lines = []
         for label, api_path in to_add:
             MODELS[label] = api_path
-        for label, _ in to_remove:
+            log_lines.append(f"ADDED T2I: {label} ({api_path})")
+        for label, api_path in to_remove:
             MODELS.pop(label, None)
+            log_lines.append(f"REMOVED T2I: {label} ({api_path})")
+        if log_lines:
+            _append_log(log_lines)
         # Reset selection if the current model was removed
         if self.model_var.get() not in MODELS:
             self.model_var.set(next(iter(MODELS)) if MODELS else "")
@@ -520,16 +541,24 @@ class App:
 
     def _on_check_i2v_done(self, new_i2v: list, removed_i2v: list):
         self._check_i2v_btn.config(state="normal", text="Check for updates")
+        _append_log([
+            f"CHECK I2V: {len(new_i2v)} new, {len(removed_i2v)} removed"
+        ])
         if not new_i2v and not removed_i2v:
             self._set_video_status("Model list is up to date.")
             return
         NewModelsDialog(self.root, [], new_i2v, [], removed_i2v, self._apply_i2v_changes)
 
     def _apply_i2v_changes(self, to_add: list, to_remove: list):
+        log_lines = []
         for label, api_path in to_add:
             VIDEO_MODELS[label] = api_path
-        for label, _ in to_remove:
+            log_lines.append(f"ADDED I2V: {label} ({api_path})")
+        for label, api_path in to_remove:
             VIDEO_MODELS.pop(label, None)
+            log_lines.append(f"REMOVED I2V: {label} ({api_path})")
+        if log_lines:
+            _append_log(log_lines)
         # Reset selection if the current model was removed
         if self._video_model_var.get() not in VIDEO_MODELS:
             self._video_model_var.set(next(iter(VIDEO_MODELS)) if VIDEO_MODELS else "")
