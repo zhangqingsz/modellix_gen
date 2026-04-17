@@ -50,7 +50,7 @@ def _make_label(provider: str, model_path: str) -> str:
 
 
 def fetch_model_slugs() -> dict[str, list[str]]:
-    """Fetch llms.txt and return {provider: [slug, ...]} for t2i and i2v models only."""
+    """Fetch llms.txt and return {provider: [slug, ...]} for ALL listed models."""
     resp = requests.get(LLMS_TXT_URL, timeout=15)
     resp.raise_for_status()
 
@@ -62,8 +62,6 @@ def fetch_model_slugs() -> dict[str, list[str]]:
         if not m:
             continue
         provider, slug = m.group(1), m.group(2)
-        if not (slug.endswith("-t2i") or slug.endswith("-i2v")):
-            continue
         result.setdefault(provider, []).append(slug)
 
     return result
@@ -101,19 +99,23 @@ def find_model_changes(
     known_t2i = {_normalize_key(path) for path in existing_t2i.values()}
     known_i2v = {_normalize_key(path) for path in existing_i2v.values()}
 
-    new_t2i_slugs: list[tuple[str, str]] = []
-    new_i2v_slugs: list[tuple[str, str]] = []
-
+    # All normalized keys present anywhere in the docs — used for removal detection.
+    # This includes models without a -t2i/-i2v suffix (e.g. alibaba/qwen-image).
+    doc_all_keys: set[str] = set()
+    # Suffix-filtered keys — used only to categorise genuinely new models.
     doc_t2i_keys: set[str] = set()
     doc_i2v_keys: set[str] = set()
     for provider, slugs in slugs_by_provider.items():
         for slug in slugs:
             norm = f"{provider}/{_normalize(slug)}"
+            doc_all_keys.add(norm)
             if slug.endswith("-t2i"):
                 doc_t2i_keys.add(norm)
             elif slug.endswith("-i2v"):
                 doc_i2v_keys.add(norm)
 
+    new_t2i_slugs: list[tuple[str, str]] = []
+    new_i2v_slugs: list[tuple[str, str]] = []
     for provider, slugs in slugs_by_provider.items():
         for slug in slugs:
             norm = f"{provider}/{_normalize(slug)}"
@@ -127,20 +129,16 @@ def find_model_changes(
     new_t2i: list[tuple[str, str]] = []
     new_i2v: list[tuple[str, str]] = []
 
+    # A local model is removed when it no longer appears anywhere in the docs.
     removed_t2i: list[tuple[str, str]] = sorted(
         (label, path)
         for label, path in existing_t2i.items()
-        # Only flag removal for models whose path ends in -t2i; others (e.g.
-        # qwen-image) aren't tracked in llms.txt under that suffix and can't
-        # be reliably compared against the docs index.
-        if path.split("/", 1)[-1].endswith("-t2i")
-        and _normalize_key(path) not in doc_t2i_keys
+        if _normalize_key(path) not in doc_all_keys
     )
     removed_i2v: list[tuple[str, str]] = sorted(
         (label, path)
         for label, path in existing_i2v.items()
-        if path.split("/", 1)[-1].endswith("-i2v")
-        and _normalize_key(path) not in doc_i2v_keys
+        if _normalize_key(path) not in doc_all_keys
     )
 
     if not all_slugs:

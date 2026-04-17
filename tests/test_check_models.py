@@ -38,7 +38,7 @@ def test_make_label_unknown_provider():
     assert _make_label("openai", "model-x-t2i") == "Openai \u2014 Model X T2I"
 
 
-def test_fetch_model_slugs_filters_t2i_and_i2v():
+def test_fetch_model_slugs_returns_all_slugs():
     mock_resp = MagicMock()
     mock_resp.text = SAMPLE_LLMS_TXT
 
@@ -47,9 +47,9 @@ def test_fetch_model_slugs_filters_t2i_and_i2v():
 
     assert "wan-2-6-t2i" in result.get("alibaba", [])
     assert "wan-2-6-i2v" in result.get("alibaba", [])
-    # t2v and non-t2i/i2v excluded
-    assert "wan-2-6-t2v" not in result.get("alibaba", [])
-    assert "kling-avatar" not in result.get("kling", [])
+    # t2v and non-suffixed slugs are now included (used for removal detection)
+    assert "wan-2-6-t2v" in result.get("alibaba", [])
+    assert "kling-avatar" in result.get("kling", [])
 
 
 def test_fetch_model_slugs_raises_on_http_error():
@@ -210,6 +210,26 @@ def test_find_model_changes_detects_removed_t2i():
     assert len(removed_t2i) == 1
     assert removed_t2i[0] == ("Alibaba — Old Model T2I", "alibaba/old-model-t2i")
     assert removed_i2v == []
+
+
+def test_find_model_changes_no_false_positive_for_non_suffixed_models():
+    """Models without a -t2i suffix (e.g. qwen-image) must not be flagged as removed
+    when they appear anywhere in the docs index."""
+    existing_t2i = {
+        "Alibaba — Qwen Image": "alibaba/qwen-image",
+        "Alibaba — Wan 2.6 T2I": "alibaba/wan2.6-t2i",
+    }
+    existing_i2v = {}
+
+    def fake_fetch_slugs():
+        # qwen-image has no -t2i suffix but IS in the docs
+        return {"alibaba": ["qwen-image", "wan-2-6-t2i"]}
+
+    with patch("check_models.fetch_model_slugs", side_effect=fake_fetch_slugs):
+        with patch("check_models._fetch_api_path", return_value=None):
+            _, _, removed_t2i, _ = find_model_changes(existing_t2i, existing_i2v)
+
+    assert removed_t2i == []
 
 
 def test_find_model_changes_no_removed_when_all_present():
