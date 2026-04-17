@@ -9,7 +9,7 @@ import time
 
 import requests
 
-from models import VIDEO_MODELS, DEFAULT_VIDEO_MODEL
+from models import VIDEO_MODELS, DEFAULT_VIDEO_MODEL, T2V_MODELS, DEFAULT_T2V_MODEL
 
 API_BASE = "https://api.modellix.ai/api/v1"
 API_KEY = "mdlx-omML0Nh2xVlP7xnQYOIgDAbfXzyhy9kOZSQuPqcoZdyTldaG"
@@ -78,6 +78,40 @@ def poll_video_result(task_id: str, poll_interval: int = 3, timeout: int = 300) 
         time.sleep(poll_interval)
         elapsed += poll_interval
     raise TimeoutError(f"Task did not complete within {timeout} seconds")
+
+
+def submit_t2v_task(
+    prompt: str,
+    model_label: str = DEFAULT_T2V_MODEL,
+    duration: int = 5,
+    resolution: str = "720p",
+) -> str:
+    """Submit a text-to-video task. Returns task_id."""
+    model_path = T2V_MODELS[model_label]
+    url = f"{API_BASE}/{model_path}/async"
+    headers = {
+        "Authorization": f"Bearer {API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {"prompt": prompt, "duration": duration, "resolution": resolution}
+    response = requests.post(url, json=payload, headers=headers)
+    response.raise_for_status()
+    task_id = response.json()["data"]["task_id"]
+    print(f"T2V task submitted: {task_id}")
+    return task_id
+
+
+def generate_t2v(
+    prompt: str,
+    model_label: str = DEFAULT_T2V_MODEL,
+    duration: int = 5,
+    resolution: str = "720p",
+) -> str:
+    """Generate a video from a text prompt. Returns video URL."""
+    print(f"Generating T2V with model '{model_label}'...")
+    print(f"Prompt: {prompt}\n")
+    task_id = submit_t2v_task(prompt, model_label, duration, resolution)
+    return poll_video_result(task_id)
 
 
 def generate_video(

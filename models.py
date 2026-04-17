@@ -74,3 +74,47 @@ VIDEO_MODELS: dict[str, str] = {
 }
 
 DEFAULT_VIDEO_MODEL = "ByteDance — Seedance 2.0 I2V"
+
+# Text-to-video models
+T2V_MODELS: dict[str, str] = {
+    # Alibaba
+    "Alibaba — Wan 2.6 T2V":                   "alibaba/wan2.6-t2v",
+    # ByteDance
+    "ByteDance — Seedance 1.0 Pro Fast T2V":    "bytedance/seedance-1.0-pro-fast-t2v",
+    "ByteDance — Seedance 1.0 Pro T2V":         "bytedance/seedance-1.0-pro-t2v",
+    "ByteDance — Seedance 1.5 Pro T2V":         "bytedance/seedance-1.5-pro-t2v",
+    # Google
+    "Google — Veo 2 T2V":                      "google/veo-2-t2v",
+    "Google — Veo 3 Fast T2V":                 "google/veo-3-fast-t2v",
+    "Google — Veo 3 T2V":                      "google/veo-3-t2v",
+    "Google — Veo 3.1 Fast T2V":               "google/veo-3.1-fast-t2v",
+    "Google — Veo 3.1 T2V":                    "google/veo-3.1-t2v",
+    # Kuaishou
+    "Kuaishou — Kling V1 T2V":                 "kling/kling-v1-t2v",
+    "Kuaishou — Kling V1.6 T2V":               "kling/kling-v1.6-t2v",
+    "Kuaishou — Kling V2 Master T2V":          "kling/kling-v2-master-t2v",
+    "Kuaishou — Kling V2.1 Master T2V":        "kling/kling-v2.1-master-t2v",
+    "Kuaishou — Kling V2.5 Turbo T2V":         "kling/kling-v2.5-turbo-t2v",
+    "Kuaishou — Kling V2.6 T2V":               "kling/kling-v2.6-t2v",
+    # MiniMax
+    "MiniMax — Hailuo 02 T2V":                 "minimax/hailuo-02-t2v",
+    "MiniMax — Hailuo 2.3 T2V":                "minimax/hailuo-2.3-t2v",
+}
+DEFAULT_T2V_MODEL = "ByteDance — Seedance 1.5 Pro T2V"
+
+# Image-to-image models
+I2I_MODELS: dict[str, str] = {
+    # ByteDance
+    "ByteDance — Seedream 4.0 I2I":             "bytedance/seedream-4.0-i2i",
+    "ByteDance — Seedream 4.5 I2I":             "bytedance/seedream-4.5-i2i",
+    # Kuaishou
+    "Kuaishou — Kling V1 I2I":                  "kling/kling-v1-i2i",
+    "Kuaishou — Kling V1.5 I2I":                "kling/kling-v1.5-i2i",
+    "Kuaishou — Kling V2 I2I":                  "kling/kling-v2-i2i",
+    "Kuaishou — Kling V2 New I2I":              "kling/kling-v2-new-i2i",
+    "Kuaishou — Kling V2.1 I2I":                "kling/kling-v2.1-i2i",
+    # MiniMax
+    "MiniMax — Image-01 I2I":                   "minimax/minimax-image-01-i2i",
+    "MiniMax — Image-01 Live I2I":              "minimax/minimax-image-01-live-i2i",
+}
+DEFAULT_I2I_MODEL = "ByteDance — Seedream 4.5 I2I"
