@@ -7,32 +7,15 @@ API docs: https://docs.modellix.ai
 import time
 import requests
 
+from models import MODELS
 
 API_BASE = "https://api.modellix.ai/api/v1"
 API_KEY = "mdlx-omML0Nh2xVlP7xnQYOIgDAbfXzyhy9kOZSQuPqcoZdyTldaG"
 
-# Example text-to-image models (check https://docs.modelix.ai/get-started/pricing for full list)
-MODELS = {
-    "qwen": "alibaba/qwen-image-plus",
-    "kling": "kuaishou/kling-v2.1-t2i",
-    "seedream": "bytedance/seedream-4.5-t2i",
-    "wan": "alibaba/wan2.6-t2i",
-}
 
-MODEL_LABELS = {
-    "qwen":     "Alibaba - Qwen Image Plus",
-    "kling":    "Kuaishou - Kling v2.1",
-    "seedream": "ByteDance - Seedream 4.5",
-    "wan":      "Alibaba - Wan 2.6",
-}
-
-# reverse lookup: label → key
-LABEL_TO_KEY = {v: k for k, v in MODEL_LABELS.items()}
-
-
-def submit_task(prompt: str, model_key: str = "qwen") -> str:
+def submit_task(prompt: str, model_label: str) -> str:
     """Submit a text-to-image generation task and return task_id."""
-    model_path = MODELS.get(model_key, MODELS["qwen"])
+    model_path = MODELS[model_label]
     url = f"{API_BASE}/{model_path}/async"
     headers = {
         "Authorization": f"Bearer {API_KEY}",
@@ -74,25 +57,23 @@ def poll_result(task_id: str, poll_interval: int = 3, timeout: int = 300) -> dic
     raise TimeoutError(f"Task did not complete within {timeout} seconds")
 
 
-def generate_image(prompt: str, model_key: str = "qwen") -> list[str]:
+def generate_image(prompt: str, model_label: str) -> list[str]:
     """
     Generate image(s) from a text prompt.
 
     Returns a list of image URLs.
     Note: Results are only saved for 24 hours — download promptly.
     """
-    print(f"Generating image with model '{model_key}'...")
+    print(f"Generating image with model '{model_label}'...")
     print(f"Prompt: {prompt}\n")
 
-    task_id = submit_task(prompt, model_key)
+    task_id = submit_task(prompt, model_label)
     result = poll_result(task_id)
 
-    # Extract image URLs from result
     resources = result.get("resources", [])
     urls = [r["url"] for r in resources if "url" in r]
 
     if not urls:
-        # Fallback: check common result structures
         if "url" in result:
             urls = [result["url"]]
         elif "images" in result:
@@ -112,9 +93,8 @@ def download_image(url: str, filename: str) -> None:
 
 
 if __name__ == "__main__":
-    # Example usage
     prompt = "A cute cat playing in a sunny garden, photorealistic"
-    model = "qwen"  # Change to "kling", "seedream", or "wan" to try other models
+    model = "Alibaba — Qwen Image Plus"
 
     image_urls = generate_image(prompt, model)
 

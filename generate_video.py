@@ -1,6 +1,6 @@
 """
-Modellix Video Generator — Seedance 2.0 i2v (image-to-video)
-API docs: https://docs.modellix.ai/bytedance/seedance-2-0-i2v
+Modellix Video Generator — Image-to-Video
+API docs: https://docs.modellix.ai
 """
 
 import base64
@@ -9,9 +9,10 @@ import time
 
 import requests
 
+from models import VIDEO_MODELS, DEFAULT_VIDEO_MODEL
+
 API_BASE = "https://api.modellix.ai/api/v1"
 API_KEY = "mdlx-omML0Nh2xVlP7xnQYOIgDAbfXzyhy9kOZSQuPqcoZdyTldaG"
-VIDEO_MODEL = "bytedance/seedance-2.0-i2v"
 
 
 def _encode_image(image_path: str) -> str:
@@ -27,11 +28,13 @@ def _encode_image(image_path: str) -> str:
 def submit_video_task(
     image_path: str,
     prompt: str,
+    model_label: str = DEFAULT_VIDEO_MODEL,
     duration: int = 5,
     resolution: str = "720p",
 ) -> str:
     """Submit an image-to-video task. Returns task_id."""
-    url = f"{API_BASE}/{VIDEO_MODEL}/async"
+    model_path = VIDEO_MODELS[model_label]
+    url = f"{API_BASE}/{model_path}/async"
     headers = {
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json",
@@ -80,12 +83,13 @@ def poll_video_result(task_id: str, poll_interval: int = 3, timeout: int = 300) 
 def generate_video(
     image_path: str,
     prompt: str,
+    model_label: str = DEFAULT_VIDEO_MODEL,
     duration: int = 5,
     resolution: str = "720p",
 ) -> str:
     """Generate a video from an image and prompt. Returns video URL."""
-    print(f"Generating video with Seedance 2.0 i2v...")
+    print(f"Generating video with model '{model_label}'...")
     print(f"Image: {image_path}")
     print(f"Prompt: {prompt}\n")
-    task_id = submit_video_task(image_path, prompt, duration, resolution)
+    task_id = submit_video_task(image_path, prompt, model_label, duration, resolution)
     return poll_video_result(task_id)

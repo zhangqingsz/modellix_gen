@@ -14,8 +14,9 @@ from tkinter import filedialog, ttk
 import requests
 from PIL import Image, ImageTk
 
-from generate_image import generate_image, MODELS
-from generate_video import generate_video as generate_video_fn, VIDEO_MODELS, DEFAULT_VIDEO_MODEL
+from generate_image import generate_image
+from generate_video import generate_video as generate_video_fn
+from models import MODELS, VIDEO_MODELS, DEFAULT_VIDEO_MODEL
 from check_models import find_model_changes
 
 USER_MODELS_FILE = pathlib.Path(__file__).parent / "user_models.json"
