@@ -1,5 +1,5 @@
 """
-ModellinGen — Tkinter UI
+ModellixGen — Tkinter UI
 Run: python3 app.py
 """
 
@@ -216,7 +216,7 @@ class NewModelsDialog(tk.Toplevel):
 class App:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("ModellinGen")
+        self.root.title("ModellixGen")
         self.root.resizable(False, False)
         self.root.geometry("680x680")
 
@@ -252,7 +252,7 @@ class App:
 
         tk.Label(
             tab,
-            text="ModellinGen",
+            text="ModellixGen",
             font=("Helvetica", 16, "bold"),
         ).pack(**pad)
 
@@ -265,9 +265,9 @@ class App:
         model_labels = list(MODELS.keys())
         self.model_var = tk.StringVar(value=model_labels[0])
         self._model_combo = ttk.Combobox(
-            tab, textvariable=self.model_var, values=model_labels, state="readonly", width=58
+            tab, textvariable=self.model_var, values=model_labels, state="readonly", width=58, height=25
         )
-        self._model_combo.pack(**pad)
+        self._model_combo.pack(padx=16, pady=6, anchor="w")
         self._check_t2i_btn = tk.Button(
             tab,
             text="Check for updates",
@@ -334,9 +334,9 @@ class App:
         video_model_labels = list(VIDEO_MODELS.keys())
         self._video_model_var = tk.StringVar(value=DEFAULT_VIDEO_MODEL)
         self._video_model_combo = ttk.Combobox(
-            tab, textvariable=self._video_model_var, values=video_model_labels, state="readonly", width=44
+            tab, textvariable=self._video_model_var, values=video_model_labels, state="readonly", width=44, height=25
         )
-        self._video_model_combo.pack(padx=16, pady=4)
+        self._video_model_combo.pack(padx=16, pady=4, anchor="w")
         self._check_i2v_btn = tk.Button(
             tab,
             text="Check for updates",
@@ -395,9 +395,9 @@ class App:
         t2v_model_labels = list(T2V_MODELS.keys())
         self._t2v_model_var = tk.StringVar(value=DEFAULT_T2V_MODEL)
         self._t2v_model_combo = ttk.Combobox(
-            tab, textvariable=self._t2v_model_var, values=t2v_model_labels, state="readonly", width=44
+            tab, textvariable=self._t2v_model_var, values=t2v_model_labels, state="readonly", width=44, height=25
         )
-        self._t2v_model_combo.pack(padx=16, pady=4)
+        self._t2v_model_combo.pack(padx=16, pady=4, anchor="w")
         self._check_t2v_btn = tk.Button(
             tab,
             text="Check for updates",
@@ -450,9 +450,9 @@ class App:
         i2i_model_labels = list(I2I_MODELS.keys())
         self._i2i_model_var = tk.StringVar(value=DEFAULT_I2I_MODEL)
         self._i2i_model_combo = ttk.Combobox(
-            tab, textvariable=self._i2i_model_var, values=i2i_model_labels, state="readonly", width=44
+            tab, textvariable=self._i2i_model_var, values=i2i_model_labels, state="readonly", width=44, height=25
         )
-        self._i2i_model_combo.pack(**pad)
+        self._i2i_model_combo.pack(padx=16, pady=6, anchor="w")
         self._check_i2i_btn = tk.Button(
             tab,
             text="Check for updates",
