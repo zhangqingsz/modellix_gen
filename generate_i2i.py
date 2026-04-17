@@ -25,15 +25,29 @@ def _encode_image(image_path: str) -> str:
     return f"data:{mime_type};base64,{data}"
 
 
+def _build_i2i_payload(provider: str, image_data_uri: str, prompt: str) -> dict:
+    """Build the correct payload for each provider's I2I API."""
+    if provider == "minimax":
+        # MiniMax uses a different field name and expects an array
+        return {"prompt": prompt, "subject_reference_images": [image_data_uri]}
+    elif provider == "bytedance":
+        # ByteDance expects image as an array
+        return {"prompt": prompt, "image": [image_data_uri]}
+    else:
+        # Kling (and others) expect image as a plain string
+        return {"prompt": prompt, "image": image_data_uri}
+
+
 def submit_i2i_task(image_path: str, prompt: str, model_label: str) -> str:
     """Submit an image-to-image task. Returns task_id."""
     model_path = I2I_MODELS[model_label]
+    provider = model_path.split("/")[0]
     url = f"{API_BASE}/{model_path}/async"
     headers = {
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json",
     }
-    payload = {"prompt": prompt, "image": _encode_image(image_path)}
+    payload = _build_i2i_payload(provider, _encode_image(image_path), prompt)
     response = requests.post(url, json=payload, headers=headers)
     response.raise_for_status()
     task_id = response.json()["data"]["task_id"]
