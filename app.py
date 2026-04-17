@@ -108,10 +108,8 @@ class NewModelsDialog(tk.Toplevel):
         # Buttons
         btn_row = tk.Frame(self)
         btn_row.pack(fill="x", padx=16, pady=10)
-        tk.Button(btn_row, text="Select All", command=self._select_all).pack(side="left")
-        tk.Button(btn_row, text="Deselect All", command=self._deselect_all).pack(
-            side="left", padx=6
-        )
+        tk.Button(btn_row, text="Check All", command=self._select_all).pack(side="left")
+        tk.Button(btn_row, text="Uncheck All", command=self._deselect_all).pack(side="left", padx=6)
         tk.Button(
             btn_row,
             text="Apply Changes",
@@ -374,6 +372,10 @@ class App:
             self._set_video_status("Please select an input image.")
             return
 
+        if not VIDEO_MODELS:
+            self._set_video_status("No models available. Check for updates to restore.")
+            return
+
         self._video_gen_btn.config(state="disabled")
         self._set_video_status("Generating… this may take a few minutes.")
 
@@ -455,13 +457,16 @@ class App:
             MODELS[label] = api_path
         for label, _ in to_remove:
             MODELS.pop(label, None)
+        # Reset selection if the current model was removed
+        if self.model_var.get() not in MODELS:
+            self.model_var.set(next(iter(MODELS)) if MODELS else "")
         self._model_combo.config(values=list(MODELS.keys()))
         added, removed = len(to_add), len(to_remove)
         parts = []
         if added:
             parts.append(f"Added {added}")
         if removed:
-            parts.append(f"removed {removed}")
+            parts.append(f"Removed {removed}")
         if parts:
             self._set_status(f"{', '.join(parts)} model(s).")
 
@@ -489,13 +494,16 @@ class App:
             VIDEO_MODELS[label] = api_path
         for label, _ in to_remove:
             VIDEO_MODELS.pop(label, None)
+        # Reset selection if the current model was removed
+        if self._video_model_var.get() not in VIDEO_MODELS:
+            self._video_model_var.set(next(iter(VIDEO_MODELS)) if VIDEO_MODELS else "")
         self._video_model_combo.config(values=list(VIDEO_MODELS.keys()))
         added, removed = len(to_add), len(to_remove)
         parts = []
         if added:
             parts.append(f"Added {added}")
         if removed:
-            parts.append(f"removed {removed}")
+            parts.append(f"Removed {removed}")
         if parts:
             self._set_video_status(f"{', '.join(parts)} model(s).")
 
@@ -514,6 +522,10 @@ class App:
         prompt = self.prompt_box.get("1.0", "end").strip()
         if not prompt or self._placeholder_active:
             self._set_status("Please enter a prompt.")
+            return
+
+        if not MODELS:
+            self._set_status("No models available. Check for updates to restore.")
             return
 
         self.gen_btn.config(state="disabled")
