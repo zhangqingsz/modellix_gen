@@ -250,31 +250,37 @@ class App:
     def _build_image_tab(self, tab: ttk.Frame):
         pad = {"padx": 16, "pady": 6}
 
+        # Bottom bar (packed first so it anchors to the bottom)
+        bottom_bar = tk.Frame(tab)
+        bottom_bar.pack(side="bottom", fill="x", padx=16, pady=8)
+        self._check_t2i_btn = tk.Button(
+            bottom_bar,
+            text="Check for updates",
+            command=self._on_check_t2i,
+            cursor="hand2",
+        )
+        self._check_t2i_btn.pack(side="right")
+        self._check_t2i_label = tk.Label(bottom_bar, text="", fg="gray", anchor="w")
+        self._check_t2i_label.pack(side="left", fill="x", expand=True)
+
         tk.Label(
             tab,
             text="ModellixGen",
             font=("Helvetica", 16, "bold"),
         ).pack(**pad)
 
-        tk.Label(tab, text="Prompt", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Prompt:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         self.prompt_box = tk.Text(tab, width=72, height=4, wrap="word")
         self.prompt_box.pack(**pad)
         self._set_placeholder()
 
-        tk.Label(tab, text="Model", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Model:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         model_labels = list(MODELS.keys())
         self.model_var = tk.StringVar(value=model_labels[0])
         self._model_combo = ttk.Combobox(
             tab, textvariable=self.model_var, values=model_labels, state="readonly", width=58, height=25
         )
         self._model_combo.pack(padx=16, pady=6, anchor="w")
-        self._check_t2i_btn = tk.Button(
-            tab,
-            text="Check for updates",
-            command=self._on_check_t2i,
-            cursor="hand2",
-        )
-        self._check_t2i_btn.pack(padx=16, pady=(0, 4), anchor="w")
 
         self.gen_btn = tk.Button(
             tab,
@@ -301,8 +307,21 @@ class App:
     def _build_video_tab(self, tab: ttk.Frame):
         pad = {"padx": 16, "pady": 6}
 
+        # Bottom bar
+        bottom_bar = tk.Frame(tab)
+        bottom_bar.pack(side="bottom", fill="x", padx=16, pady=8)
+        self._check_i2v_btn = tk.Button(
+            bottom_bar,
+            text="Check for updates",
+            command=self._on_check_i2v,
+            cursor="hand2",
+        )
+        self._check_i2v_btn.pack(side="right")
+        self._check_i2v_label = tk.Label(bottom_bar, text="", fg="gray", anchor="w")
+        self._check_i2v_label.pack(side="left", fill="x", expand=True)
+
         # Image picker
-        tk.Label(tab, text="Input Image", anchor="w").pack(fill="x", padx=16, pady=(12, 0))
+        tk.Label(tab, text="Input Image:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16, pady=(12, 0))
         picker_frame = tk.Frame(tab)
         picker_frame.pack(fill="x", padx=16, pady=4)
         self._video_image_label = tk.Label(picker_frame, text="No file selected", fg="gray", anchor="w")
@@ -310,40 +329,33 @@ class App:
         tk.Button(picker_frame, text="Browse…", command=self._on_pick_image).pack(side="right")
 
         # Prompt
-        tk.Label(tab, text="Prompt", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Prompt:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         self._video_prompt_box = tk.Text(tab, width=72, height=4, wrap="word")
         self._video_prompt_box.pack(**pad)
         self._set_video_placeholder()
 
         # Duration
-        tk.Label(tab, text="Duration (seconds)", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Duration (seconds):", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         self._duration_var = tk.IntVar(value=5)
         ttk.Spinbox(tab, from_=4, to=15, textvariable=self._duration_var, width=6).pack(
             padx=16, pady=4, anchor="w"
         )
 
         # Resolution
-        tk.Label(tab, text="Resolution", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Resolution:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         self._resolution_var = tk.StringVar(value="720p")
         ttk.OptionMenu(tab, self._resolution_var, "720p", "720p", "480p").pack(
             padx=16, pady=4, anchor="w"
         )
 
         # Model
-        tk.Label(tab, text="Model", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Model:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         video_model_labels = list(VIDEO_MODELS.keys())
         self._video_model_var = tk.StringVar(value=DEFAULT_VIDEO_MODEL)
         self._video_model_combo = ttk.Combobox(
             tab, textvariable=self._video_model_var, values=video_model_labels, state="readonly", width=44, height=25
         )
         self._video_model_combo.pack(padx=16, pady=4, anchor="w")
-        self._check_i2v_btn = tk.Button(
-            tab,
-            text="Check for updates",
-            command=self._on_check_i2v,
-            cursor="hand2",
-        )
-        self._check_i2v_btn.pack(padx=16, pady=(0, 4), anchor="w")
 
         # Generate button (disabled until image is picked)
         self._video_gen_btn = tk.Button(
@@ -370,41 +382,47 @@ class App:
     def _build_t2v_tab(self, tab: ttk.Frame):
         pad = {"padx": 16, "pady": 6}
 
+        # Bottom bar
+        bottom_bar = tk.Frame(tab)
+        bottom_bar.pack(side="bottom", fill="x", padx=16, pady=8)
+        self._check_t2v_btn = tk.Button(
+            bottom_bar,
+            text="Check for updates",
+            command=self._on_check_t2v,
+            cursor="hand2",
+        )
+        self._check_t2v_btn.pack(side="right")
+        self._check_t2v_label = tk.Label(bottom_bar, text="", fg="gray", anchor="w")
+        self._check_t2v_label.pack(side="left", fill="x", expand=True)
+
         # Prompt
-        tk.Label(tab, text="Prompt", anchor="w").pack(fill="x", padx=16, pady=(12, 0))
+        tk.Label(tab, text="Prompt:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16, pady=(12, 0))
         self._t2v_prompt_box = tk.Text(tab, width=72, height=4, wrap="word")
         self._t2v_prompt_box.pack(**pad)
         self._set_t2v_placeholder()
 
         # Duration
-        tk.Label(tab, text="Duration (seconds)", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Duration (seconds):", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         self._t2v_duration_var = tk.IntVar(value=5)
         ttk.Spinbox(tab, from_=4, to=15, textvariable=self._t2v_duration_var, width=6).pack(
             padx=16, pady=4, anchor="w"
         )
 
         # Resolution
-        tk.Label(tab, text="Resolution", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Resolution:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         self._t2v_resolution_var = tk.StringVar(value="720p")
         ttk.OptionMenu(tab, self._t2v_resolution_var, "720p", "720p", "480p").pack(
             padx=16, pady=4, anchor="w"
         )
 
         # Model
-        tk.Label(tab, text="Model", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Model:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         t2v_model_labels = list(T2V_MODELS.keys())
         self._t2v_model_var = tk.StringVar(value=DEFAULT_T2V_MODEL)
         self._t2v_model_combo = ttk.Combobox(
             tab, textvariable=self._t2v_model_var, values=t2v_model_labels, state="readonly", width=44, height=25
         )
         self._t2v_model_combo.pack(padx=16, pady=4, anchor="w")
-        self._check_t2v_btn = tk.Button(
-            tab,
-            text="Check for updates",
-            command=self._on_check_t2v,
-            cursor="hand2",
-        )
-        self._check_t2v_btn.pack(padx=16, pady=(0, 4), anchor="w")
 
         # Generate button
         self._t2v_gen_btn = tk.Button(
@@ -430,8 +448,21 @@ class App:
     def _build_i2i_tab(self, tab: ttk.Frame):
         pad = {"padx": 16, "pady": 6}
 
+        # Bottom bar
+        bottom_bar = tk.Frame(tab)
+        bottom_bar.pack(side="bottom", fill="x", padx=16, pady=8)
+        self._check_i2i_btn = tk.Button(
+            bottom_bar,
+            text="Check for updates",
+            command=self._on_check_i2i,
+            cursor="hand2",
+        )
+        self._check_i2i_btn.pack(side="right")
+        self._check_i2i_label = tk.Label(bottom_bar, text="", fg="gray", anchor="w")
+        self._check_i2i_label.pack(side="left", fill="x", expand=True)
+
         # Image picker
-        tk.Label(tab, text="Input Image", anchor="w").pack(fill="x", padx=16, pady=(12, 0))
+        tk.Label(tab, text="Input Image:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16, pady=(12, 0))
         picker_frame = tk.Frame(tab)
         picker_frame.pack(fill="x", padx=16, pady=4)
         self._i2i_image_label = tk.Label(picker_frame, text="No file selected", fg="gray", anchor="w")
@@ -440,26 +471,19 @@ class App:
         self._i2i_image_path: str | None = None
 
         # Prompt
-        tk.Label(tab, text="Prompt", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Prompt:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         self._i2i_prompt_box = tk.Text(tab, width=72, height=4, wrap="word")
         self._i2i_prompt_box.pack(**pad)
         self._set_i2i_placeholder()
 
         # Model
-        tk.Label(tab, text="Model", anchor="w").pack(fill="x", padx=16)
+        tk.Label(tab, text="Model:", anchor="w", bg="#f0f0f0").pack(fill="x", padx=16)
         i2i_model_labels = list(I2I_MODELS.keys())
         self._i2i_model_var = tk.StringVar(value=DEFAULT_I2I_MODEL)
         self._i2i_model_combo = ttk.Combobox(
             tab, textvariable=self._i2i_model_var, values=i2i_model_labels, state="readonly", width=44, height=25
         )
         self._i2i_model_combo.pack(padx=16, pady=6, anchor="w")
-        self._check_i2i_btn = tk.Button(
-            tab,
-            text="Check for updates",
-            command=self._on_check_i2i,
-            cursor="hand2",
-        )
-        self._check_i2i_btn.pack(padx=16, pady=(0, 4), anchor="w")
 
         # Generate button (disabled until image is picked)
         self._i2i_gen_btn = tk.Button(
@@ -832,12 +856,11 @@ class App:
 
     def _on_check_t2i_done(self, new_t2i: list, removed_t2i: list):
         self._check_t2i_btn.config(state="normal", text="Check for updates")
-        _append_log([
-            f"CHECK T2I: {len(new_t2i)} new, {len(removed_t2i)} removed"
-        ])
+        _append_log([f"CHECK T2I: {len(new_t2i)} new, {len(removed_t2i)} removed"])
         if not new_t2i and not removed_t2i:
-            self._set_status("Model list is up to date.")
+            self._check_t2i_label.config(text="Model list is up to date.")
             return
+        self._check_t2i_label.config(text="")
         NewModelsDialog(self.root, new_t2i, [], removed_t2i, [], self._apply_t2i_changes)
 
     def _apply_t2i_changes(self, to_add: list, to_remove: list):
@@ -850,7 +873,6 @@ class App:
             log_lines.append(f"REMOVED T2I: {label} ({api_path})")
         if log_lines:
             _append_log(log_lines)
-        # Reset selection if the current model was removed
         if self.model_var.get() not in MODELS:
             self.model_var.set(next(iter(MODELS)) if MODELS else "")
         self._model_combo.config(values=list(MODELS.keys()))
@@ -861,7 +883,7 @@ class App:
         if removed:
             parts.append(f"Removed {removed}")
         if parts:
-            self._set_status(f"{', '.join(parts)} model(s).")
+            self._check_t2i_label.config(text=f"{', '.join(parts)} model(s).")
         _save_user_models()
 
     def _on_check_i2v(self):
@@ -878,12 +900,11 @@ class App:
 
     def _on_check_i2v_done(self, new_i2v: list, removed_i2v: list):
         self._check_i2v_btn.config(state="normal", text="Check for updates")
-        _append_log([
-            f"CHECK I2V: {len(new_i2v)} new, {len(removed_i2v)} removed"
-        ])
+        _append_log([f"CHECK I2V: {len(new_i2v)} new, {len(removed_i2v)} removed"])
         if not new_i2v and not removed_i2v:
-            self._set_video_status("Model list is up to date.")
+            self._check_i2v_label.config(text="Model list is up to date.")
             return
+        self._check_i2v_label.config(text="")
         NewModelsDialog(self.root, [], new_i2v, [], removed_i2v, self._apply_i2v_changes)
 
     def _apply_i2v_changes(self, to_add: list, to_remove: list):
@@ -896,7 +917,6 @@ class App:
             log_lines.append(f"REMOVED I2V: {label} ({api_path})")
         if log_lines:
             _append_log(log_lines)
-        # Reset selection if the current model was removed
         if self._video_model_var.get() not in VIDEO_MODELS:
             self._video_model_var.set(next(iter(VIDEO_MODELS)) if VIDEO_MODELS else "")
         self._video_model_combo.config(values=list(VIDEO_MODELS.keys()))
@@ -907,23 +927,23 @@ class App:
         if removed:
             parts.append(f"Removed {removed}")
         if parts:
-            self._set_video_status(f"{', '.join(parts)} model(s).")
+            self._check_i2v_label.config(text=f"{', '.join(parts)} model(s).")
         _save_user_models()
 
     def _on_check_error(self, tab: str, message: str):
-        msg = f"Could not reach Modellix docs. Check your connection.\n({message})"
+        msg = f"Could not reach Modellix docs. ({message})"
         if tab == "t2i":
             self._check_t2i_btn.config(state="normal", text="Check for updates")
-            self._set_status(msg)
+            self._check_t2i_label.config(text=msg)
         elif tab == "i2v":
             self._check_i2v_btn.config(state="normal", text="Check for updates")
-            self._set_video_status(msg)
+            self._check_i2v_label.config(text=msg)
         elif tab == "t2v":
             self._check_t2v_btn.config(state="normal", text="Check for updates")
-            self._set_t2v_status(msg)
+            self._check_t2v_label.config(text=msg)
         else:
             self._check_i2i_btn.config(state="normal", text="Check for updates")
-            self._set_i2i_status(msg)
+            self._check_i2i_label.config(text=msg)
 
     def _on_check_t2v(self):
         self._check_t2v_btn.config(state="disabled", text="Checking\u2026")
@@ -941,8 +961,9 @@ class App:
         self._check_t2v_btn.config(state="normal", text="Check for updates")
         _append_log([f"CHECK T2V: {len(new_t2v)} new, {len(removed_t2v)} removed"])
         if not new_t2v and not removed_t2v:
-            self._set_t2v_status("Model list is up to date.")
+            self._check_t2v_label.config(text="Model list is up to date.")
             return
+        self._check_t2v_label.config(text="")
         NewModelsDialog(self.root, new_t2v, [], removed_t2v, [], self._apply_t2v_changes)
 
     def _apply_t2v_changes(self, to_add: list, to_remove: list):
@@ -965,7 +986,7 @@ class App:
         if removed:
             parts.append(f"Removed {removed}")
         if parts:
-            self._set_t2v_status(f"{', '.join(parts)} model(s).")
+            self._check_t2v_label.config(text=f"{', '.join(parts)} model(s).")
         _save_user_models()
 
     def _on_check_i2i(self):
@@ -984,8 +1005,9 @@ class App:
         self._check_i2i_btn.config(state="normal", text="Check for updates")
         _append_log([f"CHECK I2I: {len(new_i2i)} new, {len(removed_i2i)} removed"])
         if not new_i2i and not removed_i2i:
-            self._set_i2i_status("Model list is up to date.")
+            self._check_i2i_label.config(text="Model list is up to date.")
             return
+        self._check_i2i_label.config(text="")
         NewModelsDialog(self.root, [], new_i2i, [], removed_i2i, self._apply_i2i_changes)
 
     def _apply_i2i_changes(self, to_add: list, to_remove: list):
@@ -1008,7 +1030,7 @@ class App:
         if removed:
             parts.append(f"Removed {removed}")
         if parts:
-            self._set_i2i_status(f"{', '.join(parts)} model(s).")
+            self._check_i2i_label.config(text=f"{', '.join(parts)} model(s).")
         _save_user_models()
 
     # --- Generation ---
