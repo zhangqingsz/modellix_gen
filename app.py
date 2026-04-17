@@ -4,7 +4,9 @@ Run: python3 app.py
 """
 
 import io
+import json
 import os
+import pathlib
 import threading
 import tkinter as tk
 from tkinter import filedialog, ttk
@@ -15,6 +17,38 @@ from PIL import Image, ImageTk
 from generate_image import generate_image, MODELS
 from generate_video import generate_video as generate_video_fn, VIDEO_MODELS, DEFAULT_VIDEO_MODEL
 from check_models import find_model_changes
+
+USER_MODELS_FILE = pathlib.Path(__file__).parent / "user_models.json"
+
+
+def _load_user_models() -> None:
+    """Replace MODELS and VIDEO_MODELS with saved state if the file exists."""
+    if not USER_MODELS_FILE.exists():
+        return
+    try:
+        data = json.loads(USER_MODELS_FILE.read_text(encoding="utf-8"))
+        if "t2i" in data:
+            MODELS.clear()
+            MODELS.update(data["t2i"])
+        if "i2v" in data:
+            VIDEO_MODELS.clear()
+            VIDEO_MODELS.update(data["i2v"])
+    except Exception:
+        pass  # corrupt file — silently fall back to hardcoded defaults
+
+
+def _save_user_models() -> None:
+    """Persist current MODELS and VIDEO_MODELS to disk."""
+    try:
+        USER_MODELS_FILE.write_text(
+            json.dumps({"t2i": dict(MODELS), "i2v": dict(VIDEO_MODELS)}, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+
+_load_user_models()
 
 
 class NewModelsDialog(tk.Toplevel):
@@ -469,6 +503,7 @@ class App:
             parts.append(f"Removed {removed}")
         if parts:
             self._set_status(f"{', '.join(parts)} model(s).")
+        _save_user_models()
 
     def _on_check_i2v(self):
         self._check_i2v_btn.config(state="disabled", text="Checking\u2026")
@@ -506,6 +541,7 @@ class App:
             parts.append(f"Removed {removed}")
         if parts:
             self._set_video_status(f"{', '.join(parts)} model(s).")
+        _save_user_models()
 
     def _on_check_error(self, tab: str, message: str):
         msg = f"Could not reach Modellix docs. Check your connection.\n({message})"
