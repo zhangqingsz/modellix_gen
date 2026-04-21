@@ -630,6 +630,11 @@ class App:
         self._i2i_gen_btn.configure(state="disabled")
         self._i2i_gen_btn.pack(fill="x", padx=16, pady=(0, 8))
 
+        _i2i_prog_wrap = ctk.CTkFrame(scroll, fg_color="transparent")
+        _i2i_prog_wrap.pack(fill="x")
+        self._i2i_progress_frame, self._i2i_elapsed_lbl, self._i2i_bar = \
+            self._make_progress_frame(_i2i_prog_wrap, self._on_cancel_i2i)
+
         self._i2i_status_lbl = ctk.CTkLabel(scroll, text="", text_color=_FG2,
                                               wraplength=640, anchor="w",
                                               font=ctk.CTkFont(size=13))
@@ -885,6 +890,9 @@ class App:
 
     # ── I2I generation ─────────────────────────────────────────────────────────
 
+    def _on_cancel_i2i(self):
+        self._cancel_i2i.set()
+
     def _on_i2i_generate(self):
         prompt = self._i2i_prompt_box.get("1.0", "end").strip()
         if not prompt or self._i2i_placeholder_active:
@@ -896,20 +904,28 @@ class App:
         if not I2I_MODELS:
             self._set_i2i_status("No models available. Check for updates.")
             return
+        self._cancel_i2i.clear()
         self._i2i_gen_btn.configure(state="disabled")
-        self._set_i2i_status("Generating…")
+        self._set_i2i_status("")
+        self._start_progress(self._i2i_progress_frame, self._i2i_bar,
+                             self._i2i_elapsed_lbl, "_elapsed_i2i")
+        save_settings({"last_model": {"i2i": self._i2i_model_var.get()}})
         self._i2i_result_label.configure(image=None, text="")
         self._i2i_photo = None
-        save_settings({"last_model": {"i2i": self._i2i_model_var.get()}})
         threading.Thread(
             target=self._run_i2i_generation,
-            args=(self._i2i_image_path, prompt, self._i2i_model_var.get()),
+            args=(self._i2i_image_path, prompt, self._i2i_model_var.get(),
+                  self._cancel_i2i),
             daemon=True,
         ).start()
 
-    def _run_i2i_generation(self, image_path, prompt, model_label):
+    def _run_i2i_generation(self, image_path, prompt, model_label, cancel_event):
         try:
-            urls = generate_i2i_fn(image_path, prompt, model_label)
+            urls = generate_i2i_fn(image_path, prompt, model_label,
+                                   cancel_event=cancel_event)
+        except InterruptedError:
+            self.root.after(0, self._on_i2i_cancelled)
+            return
         except Exception as e:
             self.root.after(0, self._on_i2i_error, str(e))
             return
@@ -925,8 +941,15 @@ class App:
             return
         self.root.after(0, self._on_i2i_success, img)
 
+    def _on_i2i_cancelled(self):
+        if self._destroyed: return
+        self._stop_progress(self._i2i_progress_frame, self._i2i_bar, "_elapsed_i2i")
+        self._set_i2i_status("Cancelled.", _FG2)
+        self._i2i_gen_btn.configure(state="normal")
+
     def _on_i2i_success(self, img: Image.Image):
         if self._destroyed: return
+        self._stop_progress(self._i2i_progress_frame, self._i2i_bar, "_elapsed_i2i")
         self._i2i_image = img
         w, h = img.size
         scale = min(660 / w, 400 / h, 1.0)
@@ -939,11 +962,13 @@ class App:
 
     def _on_i2i_no_image(self):
         if self._destroyed: return
+        self._stop_progress(self._i2i_progress_frame, self._i2i_bar, "_elapsed_i2i")
         self._set_i2i_status("No image returned.")
         self._i2i_gen_btn.configure(state="normal")
 
     def _on_i2i_error(self, message: str):
         if self._destroyed: return
+        self._stop_progress(self._i2i_progress_frame, self._i2i_bar, "_elapsed_i2i")
         self._set_i2i_status(message, _RED)
         self._i2i_gen_btn.configure(state="normal")
 
