@@ -594,6 +594,11 @@ class App:
         self._t2v_gen_btn = _primary_btn(scroll, "✦  Generate Video  ✦", self._on_t2v_generate)
         self._t2v_gen_btn.pack(fill="x", padx=16, pady=(0, 8))
 
+        _t2v_prog_wrap = ctk.CTkFrame(scroll, fg_color="transparent")
+        _t2v_prog_wrap.pack(fill="x")
+        self._t2v_progress_frame, self._t2v_elapsed_lbl, self._t2v_bar = \
+            self._make_progress_frame(_t2v_prog_wrap, self._on_cancel_t2v)
+
         self._t2v_status = ctk.CTkLabel(scroll, text="", text_color=_FG2,
                                          wraplength=640, anchor="w",
                                          font=ctk.CTkFont(size=13))
@@ -807,6 +812,9 @@ class App:
 
     # ── T2V generation ─────────────────────────────────────────────────────────
 
+    def _on_cancel_t2v(self):
+        self._cancel_t2v.set()
+
     def _on_t2v_generate(self):
         prompt = self._t2v_prompt_box.get("1.0", "end").strip()
         if not prompt or self._t2v_placeholder_active:
@@ -815,29 +823,44 @@ class App:
         if not T2V_MODELS:
             self._set_t2v_status("No models available. Check for updates.")
             return
+        self._cancel_t2v.clear()
         self._t2v_gen_btn.configure(state="disabled")
-        self._set_t2v_status("Generating… this may take a few minutes.")
+        self._set_t2v_status("")
+        self._start_progress(self._t2v_progress_frame, self._t2v_bar,
+                             self._t2v_elapsed_lbl, "_elapsed_t2v")
         save_settings({"last_model": {"t2v": self._t2v_model_var.get()}})
         threading.Thread(
             target=self._run_t2v_generation,
             args=(prompt, self._t2v_model_var.get(),
-                  self._t2v_duration_var.get(), self._t2v_resolution_var.get()),
+                  self._t2v_duration_var.get(), self._t2v_resolution_var.get(),
+                  self._cancel_t2v),
             daemon=True,
         ).start()
 
-    def _run_t2v_generation(self, prompt, model_label, duration, resolution):
+    def _run_t2v_generation(self, prompt, model_label, duration, resolution, cancel_event):
         try:
-            url = generate_t2v_fn(prompt, model_label, duration, resolution)
+            url = generate_t2v_fn(prompt, model_label, duration, resolution,
+                                  cancel_event=cancel_event)
             r = requests.get(url, timeout=60)
             r.raise_for_status()
             video_bytes = r.content
+        except InterruptedError:
+            self.root.after(0, self._on_t2v_cancelled)
+            return
         except Exception as e:
             self.root.after(0, self._on_t2v_error, str(e))
             return
         self.root.after(0, self._on_t2v_success, video_bytes)
 
+    def _on_t2v_cancelled(self):
+        if self._destroyed: return
+        self._stop_progress(self._t2v_progress_frame, self._t2v_bar, "_elapsed_t2v")
+        self._set_t2v_status("Cancelled.", _FG2)
+        self._t2v_gen_btn.configure(state="normal")
+
     def _on_t2v_success(self, video_bytes: bytes):
         if self._destroyed: return
+        self._stop_progress(self._t2v_progress_frame, self._t2v_bar, "_elapsed_t2v")
         save_path = filedialog.asksaveasfilename(
             defaultextension=".mp4", filetypes=[("MP4 video", "*.mp4")], initialfile="output.mp4",
         )
@@ -856,6 +879,7 @@ class App:
 
     def _on_t2v_error(self, message: str):
         if self._destroyed: return
+        self._stop_progress(self._t2v_progress_frame, self._t2v_bar, "_elapsed_t2v")
         self._set_t2v_status(message, _RED)
         self._t2v_gen_btn.configure(state="normal")
 
