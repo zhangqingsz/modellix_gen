@@ -10,7 +10,7 @@ import requests
 from models import MODELS
 
 API_BASE = "https://api.modellix.ai/api/v1"
-API_KEY = "mdlx-omML0Nh2xVlP7xnQYOIgDAbfXzyhy9kOZSQuPqcoZdyTldaG"
+from config import get_api_key
 
 
 def submit_task(prompt: str, model_label: str) -> str:
@@ -18,7 +18,7 @@ def submit_task(prompt: str, model_label: str) -> str:
     model_path = MODELS[model_label]
     url = f"{API_BASE}/{model_path}/async"
     headers = {
-        "Authorization": f"Bearer {API_KEY}",
+        "Authorization": f"Bearer {get_api_key()}",
         "Content-Type": "application/json",
     }
     payload = {"prompt": prompt}
@@ -36,7 +36,7 @@ def poll_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
                 cancel_event=None) -> dict:
     """Poll for task result until completed or timeout."""
     url = f"{API_BASE}/tasks/{task_id}"
-    headers = {"Authorization": f"Bearer {API_KEY}"}
+    headers = {"Authorization": f"Bearer {get_api_key()}"}
     elapsed = 0
     while elapsed < timeout:
         if cancel_event and cancel_event.is_set():

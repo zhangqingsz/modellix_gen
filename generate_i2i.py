@@ -12,7 +12,7 @@ import requests
 from models import I2I_MODELS
 
 API_BASE = "https://api.modellix.ai/api/v1"
-API_KEY = "mdlx-omML0Nh2xVlP7xnQYOIgDAbfXzyhy9kOZSQuPqcoZdyTldaG"
+from config import get_api_key
 
 
 def _encode_image(image_path: str) -> str:
@@ -44,7 +44,7 @@ def submit_i2i_task(image_path: str, prompt: str, model_label: str) -> str:
     provider = model_path.split("/")[0]
     url = f"{API_BASE}/{model_path}/async"
     headers = {
-        "Authorization": f"Bearer {API_KEY}",
+        "Authorization": f"Bearer {get_api_key()}",
         "Content-Type": "application/json",
     }
     payload = _build_i2i_payload(provider, _encode_image(image_path), prompt)
@@ -59,7 +59,7 @@ def poll_i2i_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
                     cancel_event=None) -> list[str]:
     """Poll task result until complete. Returns list of image URLs."""
     url = f"{API_BASE}/tasks/{task_id}"
-    headers = {"Authorization": f"Bearer {API_KEY}"}
+    headers = {"Authorization": f"Bearer {get_api_key()}"}
     elapsed = 0
     while elapsed < timeout:
         if cancel_event and cancel_event.is_set():

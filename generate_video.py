@@ -12,7 +12,7 @@ import requests
 from models import VIDEO_MODELS, DEFAULT_VIDEO_MODEL, T2V_MODELS, DEFAULT_T2V_MODEL
 
 API_BASE = "https://api.modellix.ai/api/v1"
-API_KEY = "mdlx-omML0Nh2xVlP7xnQYOIgDAbfXzyhy9kOZSQuPqcoZdyTldaG"
+from config import get_api_key
 
 
 def _encode_image(image_path: str) -> str:
@@ -36,7 +36,7 @@ def submit_video_task(
     model_path = VIDEO_MODELS[model_label]
     url = f"{API_BASE}/{model_path}/async"
     headers = {
-        "Authorization": f"Bearer {API_KEY}",
+        "Authorization": f"Bearer {get_api_key()}",
         "Content-Type": "application/json",
     }
     payload = {
@@ -57,7 +57,7 @@ def poll_video_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
                       cancel_event=None) -> str:
     """Poll task result until complete. Returns video URL."""
     url = f"{API_BASE}/tasks/{task_id}"
-    headers = {"Authorization": f"Bearer {API_KEY}"}
+    headers = {"Authorization": f"Bearer {get_api_key()}"}
     elapsed = 0
     while elapsed < timeout:
         if cancel_event and cancel_event.is_set():
@@ -93,7 +93,7 @@ def submit_t2v_task(
     model_path = T2V_MODELS[model_label]
     url = f"{API_BASE}/{model_path}/async"
     headers = {
-        "Authorization": f"Bearer {API_KEY}",
+        "Authorization": f"Bearer {get_api_key()}",
         "Content-Type": "application/json",
     }
     payload = {"prompt": prompt, "duration": duration, "resolution": resolution}
