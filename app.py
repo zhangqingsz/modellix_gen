@@ -554,6 +554,11 @@ class App:
         self._video_gen_btn.configure(state="disabled")
         self._video_gen_btn.pack(fill="x", padx=16, pady=(0, 8))
 
+        _i2v_prog_wrap = ctk.CTkFrame(scroll, fg_color="transparent")
+        _i2v_prog_wrap.pack(fill="x")
+        self._i2v_progress_frame, self._i2v_elapsed_lbl, self._i2v_bar = \
+            self._make_progress_frame(_i2v_prog_wrap, self._on_cancel_i2v)
+
         self._i2v_status = ctk.CTkLabel(scroll, text="", text_color=_FG2,
                                          wraplength=640, anchor="w",
                                          font=ctk.CTkFont(size=13))
@@ -726,6 +731,9 @@ class App:
 
     # ── I2V generation ─────────────────────────────────────────────────────────
 
+    def _on_cancel_i2v(self):
+        self._cancel_i2v.set()
+
     def _on_video_generate(self):
         prompt = self._video_prompt_box.get("1.0", "end").strip()
         if not prompt or self._video_placeholder_active:
@@ -737,29 +745,44 @@ class App:
         if not VIDEO_MODELS:
             self._set_video_status("No models available. Check for updates.")
             return
+        self._cancel_i2v.clear()
         self._video_gen_btn.configure(state="disabled")
-        self._set_video_status("Generating… this may take a few minutes.")
+        self._set_video_status("")
+        self._start_progress(self._i2v_progress_frame, self._i2v_bar,
+                             self._i2v_elapsed_lbl, "_elapsed_i2v")
         save_settings({"last_model": {"i2v": self._video_model_var.get()}})
         threading.Thread(
             target=self._run_video_generation,
             args=(self._image_path, prompt, self._video_model_var.get(),
-                  self._duration_var.get(), self._resolution_var.get()),
+                  self._duration_var.get(), self._resolution_var.get(),
+                  self._cancel_i2v),
             daemon=True,
         ).start()
 
-    def _run_video_generation(self, image_path, prompt, model_label, duration, resolution):
+    def _run_video_generation(self, image_path, prompt, model_label, duration, resolution, cancel_event):
         try:
-            url = generate_video_fn(image_path, prompt, model_label, duration, resolution)
+            url = generate_video_fn(image_path, prompt, model_label, duration, resolution,
+                                    cancel_event=cancel_event)
             r = requests.get(url, timeout=60)
             r.raise_for_status()
             video_bytes = r.content
+        except InterruptedError:
+            self.root.after(0, self._on_i2v_cancelled)
+            return
         except Exception as e:
             self.root.after(0, self._on_video_error, str(e))
             return
         self.root.after(0, self._on_video_success, video_bytes)
 
+    def _on_i2v_cancelled(self):
+        if self._destroyed: return
+        self._stop_progress(self._i2v_progress_frame, self._i2v_bar, "_elapsed_i2v")
+        self._set_video_status("Cancelled.", _FG2)
+        self._video_gen_btn.configure(state="normal")
+
     def _on_video_success(self, video_bytes: bytes):
         if self._destroyed: return
+        self._stop_progress(self._i2v_progress_frame, self._i2v_bar, "_elapsed_i2v")
         save_path = filedialog.asksaveasfilename(
             defaultextension=".mp4", filetypes=[("MP4 video", "*.mp4")], initialfile="output.mp4",
         )
@@ -778,6 +801,7 @@ class App:
 
     def _on_video_error(self, message: str):
         if self._destroyed: return
+        self._stop_progress(self._i2v_progress_frame, self._i2v_bar, "_elapsed_i2v")
         self._set_video_status(message, _RED)
         self._video_gen_btn.configure(state="normal")
 
