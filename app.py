@@ -239,6 +239,8 @@ class App:
         self._i2i_image = None
         self._photo = None
         self._i2i_photo = None
+        self._i2v_saved_path: str | None = None
+        self._t2v_saved_path: str | None = None
 
         self._cancel_t2i = threading.Event()
         self._cancel_i2v = threading.Event()
@@ -618,6 +620,11 @@ class App:
                                          font=ctk.CTkFont(size=13))
         self._i2v_status.pack(fill="x", padx=16, pady=(0, 16))
 
+        self._open_i2v_btn = _ghost_btn(scroll, "Open in Player",
+                                         lambda: self._open_in_player(self._i2v_saved_path))
+        self._open_i2v_btn.configure(state="disabled")
+        self._open_i2v_btn.pack(anchor="e", padx=16, pady=(0, 8))
+
     # ── Tab: Text → Video ──────────────────────────────────────────────────────
 
     def _build_t2v_tab(self, tab: ctk.CTkFrame):
@@ -657,6 +664,11 @@ class App:
                                          wraplength=640, anchor="w",
                                          font=ctk.CTkFont(size=13))
         self._t2v_status.pack(fill="x", padx=16, pady=(0, 16))
+
+        self._open_t2v_btn = _ghost_btn(scroll, "Open in Player",
+                                         lambda: self._open_in_player(self._t2v_saved_path))
+        self._open_t2v_btn.configure(state="disabled")
+        self._open_t2v_btn.pack(anchor="e", padx=16, pady=(0, 8))
 
     # ── Tab: Image → Image ─────────────────────────────────────────────────────
 
@@ -870,6 +882,8 @@ class App:
             self._on_video_error(f"Failed to save video: {e}")
             return
         self._set_video_status(f"Saved: {save_path}")
+        self._i2v_saved_path = save_path
+        self._open_i2v_btn.configure(state="normal")
         self._video_gen_btn.configure(state="normal")
 
     def _on_video_error(self, message: str):
@@ -943,6 +957,8 @@ class App:
             self._on_t2v_error(f"Failed to save video: {e}")
             return
         self._set_t2v_status(f"Saved: {save_path}")
+        self._t2v_saved_path = save_path
+        self._open_t2v_btn.configure(state="normal")
         self._t2v_gen_btn.configure(state="normal")
 
     def _on_t2v_error(self, message: str):
@@ -1061,6 +1077,11 @@ class App:
         if path:
             img.save(path)
             self._set_i2i_status(f"Saved: {path}")
+
+    def _open_in_player(self, path: str | None) -> None:
+        if path:
+            import subprocess as _sp
+            _sp.run(["open", path])
 
     def _copy_to_clipboard(self, img, btn: ctk.CTkButton) -> None:
         import tempfile, subprocess, os as _os
