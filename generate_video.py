@@ -53,12 +53,15 @@ def submit_video_task(
     return task_id
 
 
-def poll_video_result(task_id: str, poll_interval: int = 3, timeout: int = 300) -> str:
+def poll_video_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
+                      cancel_event=None) -> str:
     """Poll task result until complete. Returns video URL."""
     url = f"{API_BASE}/tasks/{task_id}"
     headers = {"Authorization": f"Bearer {API_KEY}"}
     elapsed = 0
     while elapsed < timeout:
+        if cancel_event and cancel_event.is_set():
+            raise InterruptedError("Cancelled")
         response = requests.get(url, headers=headers)
         response.raise_for_status()
         data = response.json()
@@ -106,12 +109,13 @@ def generate_t2v(
     model_label: str = DEFAULT_T2V_MODEL,
     duration: int = 5,
     resolution: str = "720p",
+    cancel_event=None,
 ) -> str:
     """Generate a video from a text prompt. Returns video URL."""
     print(f"Generating T2V with model '{model_label}'...")
     print(f"Prompt: {prompt}\n")
     task_id = submit_t2v_task(prompt, model_label, duration, resolution)
-    return poll_video_result(task_id)
+    return poll_video_result(task_id, cancel_event=cancel_event)
 
 
 def generate_video(
@@ -120,10 +124,11 @@ def generate_video(
     model_label: str = DEFAULT_VIDEO_MODEL,
     duration: int = 5,
     resolution: str = "720p",
+    cancel_event=None,
 ) -> str:
     """Generate a video from an image and prompt. Returns video URL."""
     print(f"Generating video with model '{model_label}'...")
     print(f"Image: {image_path}")
     print(f"Prompt: {prompt}\n")
     task_id = submit_video_task(image_path, prompt, model_label, duration, resolution)
-    return poll_video_result(task_id)
+    return poll_video_result(task_id, cancel_event=cancel_event)

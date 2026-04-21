@@ -109,3 +109,39 @@ def test_generate_video_combines_submit_and_poll(tmp_path):
     mock_submit.assert_called_once_with(str(img_file), "a dog running", 7, "480p")
     mock_poll.assert_called_once_with("task-xyz")
     assert url == "https://cdn.example.com/out.mp4"
+
+
+def test_poll_video_result_raises_interrupted_when_cancelled():
+    import threading
+    cancel = threading.Event()
+    cancel.set()
+
+    mock_resp = MagicMock()
+    mock_resp.json.return_value = {"data": {"status": "processing"}}
+    mock_resp.raise_for_status = MagicMock()
+
+    with patch("generate_video.requests.get", return_value=mock_resp):
+        with pytest.raises(InterruptedError, match="Cancelled"):
+            poll_video_result("task-123", cancel_event=cancel)
+
+
+def test_poll_video_result_continues_when_not_cancelled():
+    import threading
+    cancel = threading.Event()  # not set
+
+    resp1 = MagicMock()
+    resp1.json.return_value = {"data": {"status": "processing"}}
+    resp1.raise_for_status = MagicMock()
+
+    resp2 = MagicMock()
+    resp2.json.return_value = {
+        "data": {"status": "success",
+                 "result": {"resources": [{"url": "https://example.com/vid.mp4"}]}}
+    }
+    resp2.raise_for_status = MagicMock()
+
+    with patch("generate_video.requests.get", side_effect=[resp1, resp2]):
+        with patch("generate_video.time.sleep"):
+            url = poll_video_result("task-123", cancel_event=cancel)
+
+    assert url == "https://example.com/vid.mp4"

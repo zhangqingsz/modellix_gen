@@ -55,12 +55,15 @@ def submit_i2i_task(image_path: str, prompt: str, model_label: str) -> str:
     return task_id
 
 
-def poll_i2i_result(task_id: str, poll_interval: int = 3, timeout: int = 300) -> list[str]:
+def poll_i2i_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
+                    cancel_event=None) -> list[str]:
     """Poll task result until complete. Returns list of image URLs."""
     url = f"{API_BASE}/tasks/{task_id}"
     headers = {"Authorization": f"Bearer {API_KEY}"}
     elapsed = 0
     while elapsed < timeout:
+        if cancel_event and cancel_event.is_set():
+            raise InterruptedError("Cancelled")
         response = requests.get(url, headers=headers)
         response.raise_for_status()
         data = response.json()
@@ -82,10 +85,11 @@ def poll_i2i_result(task_id: str, poll_interval: int = 3, timeout: int = 300) ->
     raise TimeoutError(f"Task did not complete within {timeout} seconds")
 
 
-def generate_i2i(image_path: str, prompt: str, model_label: str) -> list[str]:
+def generate_i2i(image_path: str, prompt: str, model_label: str,
+                 cancel_event=None) -> list[str]:
     """Generate image(s) from an input image and prompt. Returns image URLs."""
     print(f"Generating I2I with model '{model_label}'...")
     print(f"Image: {image_path}")
     print(f"Prompt: {prompt}\n")
     task_id = submit_i2i_task(image_path, prompt, model_label)
-    return poll_i2i_result(task_id)
+    return poll_i2i_result(task_id, cancel_event=cancel_event)

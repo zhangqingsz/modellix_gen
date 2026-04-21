@@ -32,32 +32,30 @@ def submit_task(prompt: str, model_label: str) -> str:
     return task_id
 
 
-def poll_result(task_id: str, poll_interval: int = 3, timeout: int = 300) -> dict:
+def poll_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
+                cancel_event=None) -> dict:
     """Poll for task result until completed or timeout."""
     url = f"{API_BASE}/tasks/{task_id}"
     headers = {"Authorization": f"Bearer {API_KEY}"}
-
     elapsed = 0
     while elapsed < timeout:
+        if cancel_event and cancel_event.is_set():
+            raise InterruptedError("Cancelled")
         response = requests.get(url, headers=headers)
         response.raise_for_status()
-
         data = response.json()
         status = data["data"]["status"]
         print(f"Status: {status} ({elapsed}s elapsed)")
-
         if status == "success":
             return data["data"]["result"]
         elif status == "failed":
             raise RuntimeError(f"Task failed: {data['data'].get('error', 'Unknown error')}")
-
         time.sleep(poll_interval)
         elapsed += poll_interval
-
     raise TimeoutError(f"Task did not complete within {timeout} seconds")
 
 
-def generate_image(prompt: str, model_label: str) -> list[str]:
+def generate_image(prompt: str, model_label: str, cancel_event=None) -> list[str]:
     """
     Generate image(s) from a text prompt.
 
@@ -66,19 +64,15 @@ def generate_image(prompt: str, model_label: str) -> list[str]:
     """
     print(f"Generating image with model '{model_label}'...")
     print(f"Prompt: {prompt}\n")
-
     task_id = submit_task(prompt, model_label)
-    result = poll_result(task_id)
-
+    result = poll_result(task_id, cancel_event=cancel_event)
     resources = result.get("resources", [])
     urls = [r["url"] for r in resources if "url" in r]
-
     if not urls:
         if "url" in result:
             urls = [result["url"]]
         elif "images" in result:
             urls = result["images"]
-
     return urls
 
 
