@@ -503,6 +503,11 @@ class App:
         self.gen_btn = _primary_btn(scroll, "✦  Generate  ✦", self._on_generate)
         self.gen_btn.pack(fill="x", padx=16, pady=(0, 8))
 
+        _t2i_prog_wrap = ctk.CTkFrame(scroll, fg_color="transparent")
+        _t2i_prog_wrap.pack(fill="x")
+        self._t2i_progress_frame, self._t2i_elapsed_lbl, self._t2i_bar = \
+            self._make_progress_frame(_t2i_prog_wrap, self._on_cancel_t2i)
+
         self._t2i_status = ctk.CTkLabel(scroll, text="", text_color=_FG2,
                                          wraplength=640, anchor="w",
                                          font=ctk.CTkFont(size=13))
@@ -644,6 +649,9 @@ class App:
 
     # ── T2I generation ─────────────────────────────────────────────────────────
 
+    def _on_cancel_t2i(self):
+        self._cancel_t2i.set()
+
     def _on_generate(self):
         prompt = self.prompt_box.get("1.0", "end").strip()
         if not prompt or self._placeholder_active:
@@ -652,17 +660,24 @@ class App:
         if not MODELS:
             self._set_status("No models available. Check for updates.")
             return
+        self._cancel_t2i.clear()
         self.gen_btn.configure(state="disabled")
-        self._set_status("Generating…")
+        self._set_status("")
+        self._start_progress(self._t2i_progress_frame, self._t2i_bar,
+                             self._t2i_elapsed_lbl, "_elapsed_t2i")
+        save_settings({"last_model": {"t2i": self.model_var.get()}})
         self.image_label.configure(image=None, text="")
         self._photo = None
-        save_settings({"last_model": {"t2i": self.model_var.get()}})
         threading.Thread(target=self._run_generation,
-                         args=(prompt, self.model_var.get()), daemon=True).start()
+                         args=(prompt, self.model_var.get(), self._cancel_t2i),
+                         daemon=True).start()
 
-    def _run_generation(self, prompt: str, model_key: str):
+    def _run_generation(self, prompt: str, model_key: str, cancel_event):
         try:
-            urls = generate_image(prompt, model_key)
+            urls = generate_image(prompt, model_key, cancel_event=cancel_event)
+        except InterruptedError:
+            self.root.after(0, self._on_t2i_cancelled)
+            return
         except Exception as e:
             self.root.after(0, self._on_error, str(e))
             return
@@ -678,8 +693,15 @@ class App:
             return
         self.root.after(0, self._on_success, img)
 
+    def _on_t2i_cancelled(self):
+        if self._destroyed: return
+        self._stop_progress(self._t2i_progress_frame, self._t2i_bar, "_elapsed_t2i")
+        self._set_status("Cancelled.", _FG2)
+        self.gen_btn.configure(state="normal")
+
     def _on_success(self, img: Image.Image):
         if self._destroyed: return
+        self._stop_progress(self._t2i_progress_frame, self._t2i_bar, "_elapsed_t2i")
         self._t2i_image = img
         w, h = img.size
         scale = min(660 / w, 400 / h, 1.0)
@@ -692,11 +714,13 @@ class App:
 
     def _on_no_image(self):
         if self._destroyed: return
+        self._stop_progress(self._t2i_progress_frame, self._t2i_bar, "_elapsed_t2i")
         self._set_status("No image returned.")
         self.gen_btn.configure(state="normal")
 
     def _on_error(self, message: str):
         if self._destroyed: return
+        self._stop_progress(self._t2i_progress_frame, self._t2i_bar, "_elapsed_t2i")
         self._set_status(message, _RED)
         self.gen_btn.configure(state="normal")
 
