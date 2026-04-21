@@ -7,6 +7,8 @@ import io
 import json
 import os
 import pathlib
+import subprocess
+import tempfile
 import threading
 import tkinter as tk
 from tkinter import filedialog
@@ -134,7 +136,7 @@ def _combo(parent, var: tk.StringVar, values: list) -> ctk.CTkComboBox:
 # ── dialog ─────────────────────────────────────────────────────────────────────
 
 class NewModelsDialog(ctk.CTkToplevel):
-    def __init__(self, parent, new_t2i, new_i2v, removed_t2i, removed_i2v, on_apply):
+    def __init__(self, parent, new_models, removed_models, section_name, on_apply):
         super().__init__(parent)
         self.transient(parent)
         self.title("Model Updates")
@@ -144,7 +146,7 @@ class NewModelsDialog(ctk.CTkToplevel):
         self._vars: dict = {}
         self._remove_vars: dict = {}
         self._on_add = on_apply
-        self._build(new_t2i, new_i2v, removed_t2i, removed_i2v)
+        self._build(new_models, removed_models, section_name)
         self.update_idletasks()
         pw = parent.winfo_rootx() + parent.winfo_width() // 2
         ph = parent.winfo_rooty() + parent.winfo_height() // 2
@@ -153,7 +155,7 @@ class NewModelsDialog(ctk.CTkToplevel):
         self.grab_set()
         self.focus_set()
 
-    def _build(self, new_t2i, new_i2v, removed_t2i, removed_i2v):
+    def _build(self, new_models, removed_models, section_name):
         ctk.CTkLabel(
             self, text="Model Updates",
             font=ctk.CTkFont(size=17, weight="bold"),
@@ -189,10 +191,8 @@ class NewModelsDialog(ctk.CTkToplevel):
                                 text_color=_RED, font=ctk.CTkFont(size=13),
                                 ).pack(anchor="w", padx=8, pady=2)
 
-        if new_t2i:      _section("Text → Image",              new_t2i)
-        if new_i2v:      _section("Image → Video",             new_i2v)
-        if removed_t2i:  _removed_section("Removed — Text → Image",  removed_t2i)
-        if removed_i2v:  _removed_section("Removed — Image → Video", removed_i2v)
+        if new_models:     _section(section_name, new_models)
+        if removed_models: _removed_section(f"Removed — {section_name}", removed_models)
 
         btn_row = ctk.CTkFrame(self, fg_color="transparent")
         btn_row.pack(fill="x", padx=16, pady=12)
@@ -226,7 +226,7 @@ class App:
         self.root.resizable(True, True)
         self.root.minsize(700, 640)
         self.root.geometry("720x800")
-        self.root.configure(fg_color=_BG)
+        self.root.configure(bg=_BG)
 
         self._destroyed = False
         self._image_path: str | None = None
@@ -405,34 +405,6 @@ class App:
 
         return btn, lbl
 
-    def _make_picker_row(self, parent, name_lbl_attr: str,
-                          path_attr: str, gen_btn_attr: str) -> None:
-        row = ctk.CTkFrame(parent, fg_color=_CARD, corner_radius=10, height=44)
-        row.pack(fill="x", padx=16, pady=(0, 10))
-        row.pack_propagate(False)
-
-        name_lbl = ctk.CTkLabel(row, text="No file selected",
-                                 text_color=_FG2, font=ctk.CTkFont(size=13), anchor="w")
-        name_lbl.pack(side="left", fill="x", expand=True, padx=12)
-        setattr(self, name_lbl_attr, name_lbl)
-
-        def browse():
-            path = filedialog.askopenfilename(
-                title="Select input image",
-                filetypes=[("Image files", "*.jpg *.jpeg *.png *.webp"), ("All files", "*.*")],
-            )
-            if path:
-                setattr(self, path_attr, path)
-                name_lbl.configure(text=os.path.basename(path), text_color=_FG)
-                getattr(self, gen_btn_attr).configure(state="normal")
-
-        ctk.CTkButton(
-            row, text="Browse…", command=browse,
-            fg_color=_PILL_BG, hover_color=_BORDER,
-            text_color=_FG, font=ctk.CTkFont(size=13),
-            corner_radius=8, height=30, width=80,
-        ).pack(side="right", padx=8)
-
     def _make_resolution_menu(self, parent, var: tk.StringVar) -> None:
         ctk.CTkOptionMenu(
             parent, variable=var, values=["720p", "480p"],
@@ -456,8 +428,7 @@ class App:
 
         def _set_file(path: str) -> None:
             path = path.strip().strip("{}")
-            import pathlib as _pl
-            if _pl.Path(path).suffix.lower() not in VALID_EXT:
+            if pathlib.Path(path).suffix.lower() not in VALID_EXT:
                 return
             setattr(self, path_attr, path)
             lbl.configure(text=f"📄  {os.path.basename(path)}    ✕ clear",
@@ -1080,11 +1051,10 @@ class App:
 
     def _open_in_player(self, path: str | None) -> None:
         if path:
-            import subprocess as _sp
-            _sp.run(["open", path])
+            subprocess.run(["open", path])
 
     def _copy_to_clipboard(self, img, btn: ctk.CTkButton) -> None:
-        import tempfile, subprocess, os as _os
+        tmp_path = None
         try:
             with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
                 tmp_path = f.name
@@ -1094,9 +1064,11 @@ class App:
                  f'set the clipboard to (read (POSIX file "{tmp_path}") as «class PNGf»)'],
                 check=True, capture_output=True,
             )
-            _os.unlink(tmp_path)
         except Exception:
             return
+        finally:
+            if tmp_path:
+                os.unlink(tmp_path)
         btn.configure(text="Copied!")
         self.root.after(1500, lambda: btn.configure(text="Copy"))
 
@@ -1121,7 +1093,7 @@ class App:
             self._check_t2i_label.configure(text="Model list is up to date.")
             return
         self._check_t2i_label.configure(text="")
-        NewModelsDialog(self.root, new_t2i, [], removed_t2i, [], self._apply_t2i_changes)
+        NewModelsDialog(self.root, new_t2i, removed_t2i, "Text → Image", self._apply_t2i_changes)
 
     def _apply_t2i_changes(self, to_add, to_remove):
         log_lines = []
@@ -1159,7 +1131,7 @@ class App:
             self._check_i2v_label.configure(text="Model list is up to date.")
             return
         self._check_i2v_label.configure(text="")
-        NewModelsDialog(self.root, [], new_i2v, [], removed_i2v, self._apply_i2v_changes)
+        NewModelsDialog(self.root, new_i2v, removed_i2v, "Image → Video", self._apply_i2v_changes)
 
     def _apply_i2v_changes(self, to_add, to_remove):
         log_lines = []
@@ -1197,7 +1169,7 @@ class App:
             self._check_t2v_label.configure(text="Model list is up to date.")
             return
         self._check_t2v_label.configure(text="")
-        NewModelsDialog(self.root, new_t2v, [], removed_t2v, [], self._apply_t2v_changes)
+        NewModelsDialog(self.root, new_t2v, removed_t2v, "Text → Video", self._apply_t2v_changes)
 
     def _apply_t2v_changes(self, to_add, to_remove):
         log_lines = []
@@ -1235,7 +1207,7 @@ class App:
             self._check_i2i_label.configure(text="Model list is up to date.")
             return
         self._check_i2i_label.configure(text="")
-        NewModelsDialog(self.root, [], new_i2i, [], removed_i2i, self._apply_i2i_changes)
+        NewModelsDialog(self.root, new_i2i, removed_i2i, "Image → Image", self._apply_i2i_changes)
 
     def _apply_i2i_changes(self, to_add, to_remove):
         log_lines = []

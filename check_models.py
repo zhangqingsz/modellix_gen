@@ -33,11 +33,7 @@ def _normalize_key(api_path: str) -> str:
 
 
 def _make_label(provider: str, model_path: str) -> str:
-    """Generate a display label from provider and the model portion of an API path.
-
-    model_path must be the segment after the provider slash in an API path
-    (e.g. 'wan2.6-t2i', 'seedream-4.0-i2v') — not a raw doc slug.
-    """
+    """Generate a display label from provider and the model portion of an API path."""
     friendly = PROVIDER_LABELS.get(provider, provider.title())
     words = model_path.split("-")
     formatted = []
@@ -47,6 +43,37 @@ def _make_label(provider: str, model_path: str) -> str:
         else:
             formatted.append(w.title())
     return f"{friendly} \u2014 {' '.join(formatted)}"
+
+
+def _slug_type(slug: str) -> Optional[str]:
+    """Return 't2i', 'i2v', 't2v', 'i2i', or None if the slug type is unrecognized.
+
+    Handles both the old suffix convention (-t2i, -i2v, -t2v, -i2i) and the
+    newer Modellix naming style where image-generation models use '-image'
+    (e.g. wan2.7-image, qwen-image-2-0, wan-2-7-image-pro).
+    """
+    # Explicit type suffixes (old convention)
+    if slug.endswith("-t2i"):
+        return "t2i"
+    if slug.endswith("-i2v"):
+        return "i2v"
+    if slug.endswith("-t2v"):
+        return "t2v"
+    if slug.endswith("-i2i"):
+        return "i2i"
+
+    # New convention: slug contains the word "image"
+    parts = slug.split("-")
+    if "image" in parts:
+        img_idx = parts.index("image")
+        after = parts[img_idx + 1:]
+        # "image-edit" and variants → Image-to-Image
+        if "edit" in after:
+            return "i2i"
+        # plain "-image", "-image-pro", "-image-max", "-image-2-0" etc. → Text-to-Image
+        return "t2i"
+
+    return None  # Reference-to-video, video-edit, and other exotic types: ignore
 
 
 def fetch_model_slugs() -> dict[str, list[str]]:
@@ -70,7 +97,7 @@ def fetch_model_slugs() -> dict[str, list[str]]:
 def _fetch_api_path(provider: str, slug: str) -> Optional[str]:
     """Fetch a model's doc page and extract its exact API path.
 
-    Returns provider/model-path (e.g. 'alibaba/wan2.6-t2i') or None on failure.
+    Returns provider/model-path (e.g. 'alibaba/wan2.7-image') or None on failure.
     """
     url = f"https://docs.modellix.ai/{provider}/{slug}.md"
     try:
@@ -85,92 +112,70 @@ def _fetch_api_path(provider: str, slug: str) -> Optional[str]:
 
 
 def find_model_changes(
-    existing_t2i: dict[str, str],
-    existing_i2v: dict[str, str],
-) -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[tuple[str, str]], list[tuple[str, str]]]:
-    """Compare Modellix docs against existing model dicts.
+    existing: dict[str, str],
+    model_type: str,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Compare existing models against Modellix docs for the given type.
 
-    Returns (new_t2i, new_i2v, removed_t2i, removed_i2v) where each entry
-    is (display_label, api_path). Results are sorted alphabetically.
-    removed_* contains entries present locally but absent from the docs.
+    Args:
+        existing: current model dict {label: api_path}
+        model_type: one of "t2i", "i2v", "t2v", "i2i"
+
+    Returns:
+        (new_models, removed_models) — each entry is (display_label, api_path),
+        sorted alphabetically.
     """
     slugs_by_provider = fetch_model_slugs()
 
-    known_t2i = {_normalize_key(path) for path in existing_t2i.values()}
-    known_i2v = {_normalize_key(path) for path in existing_i2v.values()}
+    known_keys = {_normalize_key(path) for path in existing.values()}
 
-    # All normalized keys present anywhere in the docs — used for removal detection.
-    # This includes models without a -t2i/-i2v suffix (e.g. alibaba/qwen-image).
-    doc_all_keys: set[str] = set()
-    # Suffix-filtered keys — used only to categorise genuinely new models.
-    doc_t2i_keys: set[str] = set()
-    doc_i2v_keys: set[str] = set()
+    # All normalized keys present anywhere in docs — used for removal detection.
+    doc_all_keys: set[str] = {
+        f"{provider}/{_normalize(slug)}"
+        for provider, slugs in slugs_by_provider.items()
+        for slug in slugs
+    }
+
+    # Collect slugs of the requested type that aren't already known locally.
+    new_slugs: list[tuple[str, str]] = []
     for provider, slugs in slugs_by_provider.items():
         for slug in slugs:
+            if _slug_type(slug) != model_type:
+                continue
             norm = f"{provider}/{_normalize(slug)}"
-            doc_all_keys.add(norm)
-            if slug.endswith("-t2i"):
-                doc_t2i_keys.add(norm)
-            elif slug.endswith("-i2v"):
-                doc_i2v_keys.add(norm)
+            if norm not in known_keys:
+                new_slugs.append((provider, slug))
 
-    new_t2i_slugs: list[tuple[str, str]] = []
-    new_i2v_slugs: list[tuple[str, str]] = []
-    for provider, slugs in slugs_by_provider.items():
-        for slug in slugs:
-            norm = f"{provider}/{_normalize(slug)}"
-            if slug.endswith("-t2i") and norm not in known_t2i:
-                new_t2i_slugs.append((provider, slug))
-            elif slug.endswith("-i2v") and norm not in known_i2v:
-                new_i2v_slugs.append((provider, slug))
-
-    all_slugs = [("t2i", ps) for ps in new_t2i_slugs] + [("i2v", ps) for ps in new_i2v_slugs]
-
-    new_t2i: list[tuple[str, str]] = []
-    new_i2v: list[tuple[str, str]] = []
-
-    # A local model is removed when it no longer appears anywhere in the docs.
-    removed_t2i: list[tuple[str, str]] = sorted(
+    # Models that exist locally but have vanished from the docs entirely.
+    removed: list[tuple[str, str]] = sorted(
         (label, path)
-        for label, path in existing_t2i.items()
-        if _normalize_key(path) not in doc_all_keys
-    )
-    removed_i2v: list[tuple[str, str]] = sorted(
-        (label, path)
-        for label, path in existing_i2v.items()
+        for label, path in existing.items()
         if _normalize_key(path) not in doc_all_keys
     )
 
-    if not all_slugs:
-        return new_t2i, new_i2v, removed_t2i, removed_i2v
+    if not new_slugs:
+        return [], removed
 
-    def resolve(kind_provider_slug: tuple) -> Optional[tuple]:
-        kind, provider, slug = kind_provider_slug
+    # Fetch each candidate's doc page to get the exact API path and label.
+    new_models: list[tuple[str, str]] = []
+
+    def resolve(provider: str, slug: str) -> Optional[tuple[str, str]]:
         api_path = _fetch_api_path(provider, slug)
         if api_path is None:
             return None
         model_part = api_path.split("/", 1)[1]
         label = _make_label(provider, model_part)
-        return kind, (label, api_path)
+        return label, api_path
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=_MAX_FETCH_WORKERS) as executor:
-        futures = [
-            executor.submit(resolve, (kind, provider, slug))
-            for kind, (provider, slug) in all_slugs
-        ]
+        futures = {executor.submit(resolve, p, s): (p, s) for p, s in new_slugs}
         for future in concurrent.futures.as_completed(futures):
             try:
                 result = future.result()
+                if result:
+                    new_models.append(result)
             except Exception:
-                continue
-            if result is None:
-                continue
-            kind, entry = result
-            if kind == "t2i":
-                new_t2i.append(entry)
-            else:
-                new_i2v.append(entry)
+                pass
 
-    new_t2i.sort()
-    new_i2v.sort()
-    return new_t2i, new_i2v, removed_t2i, removed_i2v
+    new_models.sort()
+    return new_models, removed
