@@ -559,9 +559,17 @@ class App:
                                          font=ctk.CTkFont(size=13))
         self._t2i_status.pack(fill="x", padx=16, pady=(0, 4))
 
-        self._save_t2i_btn = _ghost_btn(scroll, "Save Image…", self._on_save_t2i)
+        _t2i_btn_row = ctk.CTkFrame(scroll, fg_color="transparent")
+        _t2i_btn_row.pack(fill="x", padx=16, pady=(0, 6))
+        self._save_t2i_btn = _ghost_btn(_t2i_btn_row, "Save Image…", self._on_save_t2i)
         self._save_t2i_btn.configure(state="disabled")
-        self._save_t2i_btn.pack(anchor="e", padx=16, pady=(0, 6))
+        self._save_t2i_btn.pack(side="right")
+        self._copy_t2i_btn = _ghost_btn(
+            _t2i_btn_row, "Copy",
+            lambda: self._copy_to_clipboard(self._t2i_image, self._copy_t2i_btn)
+        )
+        self._copy_t2i_btn.configure(state="disabled")
+        self._copy_t2i_btn.pack(side="right", padx=(0, 8))
 
         self.image_label = ctk.CTkLabel(scroll, text="")
         self.image_label.pack(pady=(0, 16))
@@ -686,9 +694,17 @@ class App:
                                               font=ctk.CTkFont(size=13))
         self._i2i_status_lbl.pack(fill="x", padx=16, pady=(0, 4))
 
-        self._save_i2i_btn = _ghost_btn(scroll, "Save Image…", self._on_save_i2i)
+        _i2i_btn_row = ctk.CTkFrame(scroll, fg_color="transparent")
+        _i2i_btn_row.pack(fill="x", padx=16, pady=(0, 6))
+        self._save_i2i_btn = _ghost_btn(_i2i_btn_row, "Save Image…", self._on_save_i2i)
         self._save_i2i_btn.configure(state="disabled")
-        self._save_i2i_btn.pack(anchor="e", padx=16, pady=(0, 6))
+        self._save_i2i_btn.pack(side="right")
+        self._copy_i2i_btn = _ghost_btn(
+            _i2i_btn_row, "Copy",
+            lambda: self._copy_to_clipboard(self._i2i_image, self._copy_i2i_btn)
+        )
+        self._copy_i2i_btn.configure(state="disabled")
+        self._copy_i2i_btn.pack(side="right", padx=(0, 8))
 
         self._i2i_result_label = ctk.CTkLabel(scroll, text="")
         self._i2i_result_label.pack(pady=(0, 16))
@@ -772,6 +788,7 @@ class App:
         self._set_status("Done!")
         self.gen_btn.configure(state="normal")
         self._save_t2i_btn.configure(state="normal")
+        self._copy_t2i_btn.configure(state="normal")
 
     def _on_no_image(self):
         if self._destroyed: return
@@ -1005,6 +1022,7 @@ class App:
         self._set_i2i_status("Done!")
         self._i2i_gen_btn.configure(state="normal")
         self._save_i2i_btn.configure(state="normal")
+        self._copy_i2i_btn.configure(state="normal")
 
     def _on_i2i_no_image(self):
         if self._destroyed: return
@@ -1043,6 +1061,23 @@ class App:
         if path:
             img.save(path)
             self._set_i2i_status(f"Saved: {path}")
+
+    def _copy_to_clipboard(self, img, btn: ctk.CTkButton) -> None:
+        import tempfile, subprocess, os as _os
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+                tmp_path = f.name
+            img.save(tmp_path, format="PNG")
+            subprocess.run(
+                ["osascript", "-e",
+                 f'set the clipboard to (read (POSIX file "{tmp_path}") as «class PNGf»)'],
+                check=True, capture_output=True,
+            )
+            _os.unlink(tmp_path)
+        except Exception:
+            return
+        btn.configure(text="Copied!")
+        self.root.after(1500, lambda: btn.configure(text="Copy"))
 
     # ── Check for model updates ────────────────────────────────────────────────
 
