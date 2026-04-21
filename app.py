@@ -239,6 +239,15 @@ class App:
         self._photo = None
         self._i2i_photo = None
 
+        self._cancel_t2i = threading.Event()
+        self._cancel_i2v = threading.Event()
+        self._cancel_t2v = threading.Event()
+        self._cancel_i2i = threading.Event()
+        self._elapsed_t2i: int | None = None
+        self._elapsed_i2v: int | None = None
+        self._elapsed_t2v: int | None = None
+        self._elapsed_i2i: int | None = None
+
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._build_ui()
         self._restore_last_models()
@@ -429,6 +438,48 @@ class App:
             font=ctk.CTkFont(size=13), dropdown_font=ctk.CTkFont(size=13),
             corner_radius=10, width=120,
         ).pack(anchor="w", padx=16, pady=(0, 10))
+
+    def _make_progress_frame(self, parent, cancel_cmd) -> tuple:
+        frame = ctk.CTkFrame(parent, fg_color="transparent")
+        bar = ctk.CTkProgressBar(
+            frame, mode="indeterminate",
+            progress_color=_ACCENT, fg_color=_PILL_BG,
+            height=6, corner_radius=3,
+        )
+        bar.pack(fill="x", pady=(0, 6))
+        row = ctk.CTkFrame(frame, fg_color="transparent")
+        row.pack(fill="x")
+        lbl = ctk.CTkLabel(row, text="Generating… 0s",
+                            text_color=_FG2, font=ctk.CTkFont(size=13), anchor="w")
+        lbl.pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(
+            row, text="Cancel", command=cancel_cmd,
+            fg_color="transparent", hover_color=_PILL_BG,
+            text_color=_RED, border_color=_RED, border_width=1,
+            font=ctk.CTkFont(size=12), corner_radius=8, height=28, width=70,
+        ).pack(side="right")
+        return frame, lbl, bar
+
+    def _start_progress(self, frame: ctk.CTkFrame, bar: ctk.CTkProgressBar,
+                        lbl: ctk.CTkLabel, elapsed_attr: str) -> None:
+        setattr(self, elapsed_attr, 0)
+        bar.start()
+        frame.pack(fill="x", padx=16, pady=(0, 4))
+        self._tick(lbl, elapsed_attr)
+
+    def _stop_progress(self, frame: ctk.CTkFrame, bar: ctk.CTkProgressBar,
+                       elapsed_attr: str) -> None:
+        setattr(self, elapsed_attr, None)
+        bar.stop()
+        frame.pack_forget()
+
+    def _tick(self, lbl: ctk.CTkLabel, elapsed_attr: str) -> None:
+        n = getattr(self, elapsed_attr, None)
+        if n is None or self._destroyed:
+            return
+        lbl.configure(text=f"Generating… {n}s")
+        setattr(self, elapsed_attr, n + 1)
+        self.root.after(1000, self._tick, lbl, elapsed_attr)
 
     # ── Tab: Text → Image ──────────────────────────────────────────────────────
 
