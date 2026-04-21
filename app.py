@@ -10,6 +10,7 @@ import pathlib
 import threading
 import tkinter as tk
 from tkinter import filedialog
+from tkinterdnd2 import TkinterDnD, DND_FILES
 
 import tkinter.font as tkfont
 import customtkinter as ctk
@@ -219,7 +220,7 @@ class NewModelsDialog(ctk.CTkToplevel):
 # ── main app ───────────────────────────────────────────────────────────────────
 
 class App:
-    def __init__(self, root: ctk.CTk):
+    def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("ModellixGen")
         self.root.resizable(True, True)
@@ -439,6 +440,51 @@ class App:
             corner_radius=10, width=120,
         ).pack(anchor="w", padx=16, pady=(0, 10))
 
+    def _make_drop_zone(self, parent, path_attr: str, gen_btn_attr: str) -> None:
+        zone = ctk.CTkFrame(parent, fg_color=_CARD, corner_radius=10, height=90,
+                             border_color=_ACCENT, border_width=2)
+        zone.pack(fill="x", padx=16, pady=(0, 10))
+        zone.pack_propagate(False)
+
+        lbl = ctk.CTkLabel(zone, text="🖼  Drop image here  or  Browse…",
+                            text_color=_ACCENT, font=ctk.CTkFont(size=13), cursor="hand2")
+        lbl.place(relx=0.5, rely=0.5, anchor="center")
+
+        VALID_EXT = {".jpg", ".jpeg", ".png", ".webp"}
+
+        def _set_file(path: str) -> None:
+            path = path.strip().strip("{}")
+            import pathlib as _pl
+            if _pl.Path(path).suffix.lower() not in VALID_EXT:
+                return
+            setattr(self, path_attr, path)
+            lbl.configure(text=f"📄  {os.path.basename(path)}    ✕ clear",
+                           text_color=_FG)
+            getattr(self, gen_btn_attr).configure(state="normal")
+
+        def _clear_file() -> None:
+            setattr(self, path_attr, None)
+            lbl.configure(text="🖼  Drop image here  or  Browse…", text_color=_ACCENT)
+            getattr(self, gen_btn_attr).configure(state="disabled")
+
+        def _on_click(_e=None) -> None:
+            if getattr(self, path_attr):
+                _clear_file()
+            else:
+                path = filedialog.askopenfilename(
+                    title="Select input image",
+                    filetypes=[("Image files", "*.jpg *.jpeg *.png *.webp"),
+                               ("All files", "*.*")],
+                )
+                if path:
+                    _set_file(path)
+
+        lbl.bind("<Button-1>", _on_click)
+        zone.bind("<Button-1>", _on_click)
+
+        zone.drop_target_register(DND_FILES)
+        zone.dnd_bind("<<Drop>>", lambda e: _set_file(e.data))
+
     def _make_progress_frame(self, parent, cancel_cmd) -> tuple:
         frame = ctk.CTkFrame(parent, fg_color="transparent")
         bar = ctk.CTkProgressBar(
@@ -529,7 +575,7 @@ class App:
         scroll.pack(fill="both", expand=True)
 
         _section_label(scroll, "INPUT IMAGE").pack(fill="x", padx=16, pady=(16, 4))
-        self._make_picker_row(scroll, "_video_image_label", "_image_path", "_video_gen_btn")
+        self._make_drop_zone(scroll, "_image_path", "_video_gen_btn")
 
         _section_label(scroll, "PROMPT").pack(fill="x", padx=16, pady=(0, 4))
         self._video_prompt_box = self._make_prompt_box(scroll,
@@ -613,7 +659,7 @@ class App:
         scroll.pack(fill="both", expand=True)
 
         _section_label(scroll, "INPUT IMAGE").pack(fill="x", padx=16, pady=(16, 4))
-        self._make_picker_row(scroll, "_i2i_image_label", "_i2i_image_path", "_i2i_gen_btn")
+        self._make_drop_zone(scroll, "_i2i_image_path", "_i2i_gen_btn")
 
         _section_label(scroll, "PROMPT").pack(fill="x", padx=16, pady=(0, 4))
         self._i2i_prompt_box = self._make_prompt_box(scroll,
@@ -1172,6 +1218,6 @@ class App:
 
 
 if __name__ == "__main__":
-    root = ctk.CTk()
+    root = TkinterDnD.Tk()
     App(root)
     root.mainloop()
