@@ -310,6 +310,11 @@ class App:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._build_ui()
         self._restore_last_models()
+        self.root.after(1, self._check_api_key_on_start)
+
+    def _check_api_key_on_start(self) -> None:
+        if not get_api_key():
+            APIKeyDialog(self.root, on_cancel_exit=True)
 
     def _restore_last_models(self) -> None:
         last = load_settings().get("last_model", {})
@@ -361,6 +366,19 @@ class App:
         self._tab_seg.set(TAB_NAMES[0])
 
         # One frame per tab — pack/forget to switch
+        # Footer — must be packed before content_area
+        footer = ctk.CTkFrame(self.root, fg_color=_CARD, corner_radius=0, height=36)
+        footer.pack(side="bottom", fill="x")
+        footer.pack_propagate(False)
+        ctk.CTkFrame(footer, fg_color=_BORDER, corner_radius=0, height=1).pack(fill="x")
+        ctk.CTkButton(
+            footer, text="🔑 Change API Key",
+            command=lambda: APIKeyDialog(self.root, on_cancel_exit=False),
+            fg_color="transparent", hover_color=_PILL_BG,
+            text_color=_ACCENT, font=ctk.CTkFont(size=12),
+            corner_radius=0, height=35, width=150,
+        ).pack(side="right", padx=8)
+
         content_area = ctk.CTkFrame(self.root, fg_color=_BG, corner_radius=0)
         content_area.pack(fill="both", expand=True)
 
