@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from generate_video import _encode_image, submit_video_task, poll_video_result, generate_video
+from models import DEFAULT_VIDEO_MODEL
 
 
 # ── _encode_image ─────────────────────────────────────────────────────────────
@@ -106,8 +107,8 @@ def test_generate_video_combines_submit_and_poll(tmp_path):
         with patch("generate_video.poll_video_result", return_value="https://cdn.example.com/out.mp4") as mock_poll:
             url = generate_video(str(img_file), "a dog running", duration=7, resolution="480p")
 
-    mock_submit.assert_called_once_with(str(img_file), "a dog running", 7, "480p")
-    mock_poll.assert_called_once_with("task-xyz")
+    mock_submit.assert_called_once_with(str(img_file), "a dog running", DEFAULT_VIDEO_MODEL, 7, "480p")
+    mock_poll.assert_called_once_with("task-xyz", cancel_event=None)
     assert url == "https://cdn.example.com/out.mp4"
 
 
