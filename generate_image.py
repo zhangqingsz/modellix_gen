@@ -7,6 +7,7 @@ API docs: https://docs.modellix.ai
 import time
 import requests
 
+from api_error import raise_for_status, task_failure_message
 from models import MODELS
 
 API_BASE = "https://api.modellix.ai/api/v1"
@@ -23,12 +24,13 @@ def submit_task(prompt: str, model_label: str) -> str:
     }
     payload = {"prompt": prompt}
 
-    response = requests.post(url, json=payload, headers=headers)
-    response.raise_for_status()
+    try:
+        response = requests.post(url, json=payload, headers=headers)
+    except requests.exceptions.ConnectionError:
+        raise RuntimeError("Could not connect to Modellix. Check your internet connection.")
+    raise_for_status(response)
 
-    data = response.json()
-    task_id = data["data"]["task_id"]
-    print(f"Task submitted: {task_id}")
+    task_id = response.json()["data"]["task_id"]
     return task_id
 
 
@@ -41,15 +43,17 @@ def poll_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
     while elapsed < timeout:
         if cancel_event and cancel_event.is_set():
             raise InterruptedError("Cancelled")
-        response = requests.get(url, headers=headers)
-        response.raise_for_status()
+        try:
+            response = requests.get(url, headers=headers)
+        except requests.exceptions.ConnectionError:
+            raise RuntimeError("Could not connect to Modellix. Check your internet connection.")
+        raise_for_status(response)
         data = response.json()
         status = data["data"]["status"]
-        print(f"Status: {status} ({elapsed}s elapsed)")
         if status == "success":
             return data["data"]["result"]
         elif status == "failed":
-            raise RuntimeError(f"Task failed: {data['data'].get('error', 'Unknown error')}")
+            raise RuntimeError(task_failure_message(data["data"]))
         time.sleep(poll_interval)
         elapsed += poll_interval
     raise TimeoutError(f"Task did not complete within {timeout} seconds")

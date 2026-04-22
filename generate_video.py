@@ -9,6 +9,7 @@ import time
 
 import requests
 
+from api_error import raise_for_status, task_failure_message
 from models import VIDEO_MODELS, DEFAULT_VIDEO_MODEL, T2V_MODELS, DEFAULT_T2V_MODEL
 
 API_BASE = "https://api.modellix.ai/api/v1"
@@ -45,12 +46,12 @@ def submit_video_task(
         "duration": duration,
         "resolution": resolution,
     }
-    response = requests.post(url, json=payload, headers=headers)
-    response.raise_for_status()
-    data = response.json()
-    task_id = data["data"]["task_id"]
-    print(f"Video task submitted: {task_id}")
-    return task_id
+    try:
+        response = requests.post(url, json=payload, headers=headers)
+    except requests.exceptions.ConnectionError:
+        raise RuntimeError("Could not connect to Modellix. Check your internet connection.")
+    raise_for_status(response)
+    return response.json()["data"]["task_id"]
 
 
 def poll_video_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
@@ -62,11 +63,13 @@ def poll_video_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
     while elapsed < timeout:
         if cancel_event and cancel_event.is_set():
             raise InterruptedError("Cancelled")
-        response = requests.get(url, headers=headers)
-        response.raise_for_status()
+        try:
+            response = requests.get(url, headers=headers)
+        except requests.exceptions.ConnectionError:
+            raise RuntimeError("Could not connect to Modellix. Check your internet connection.")
+        raise_for_status(response)
         data = response.json()
         status = data["data"]["status"]
-        print(f"Status: {status} ({elapsed}s elapsed)")
         if status == "success":
             result = data["data"]["result"]
             resources = result.get("resources", [])
@@ -77,7 +80,7 @@ def poll_video_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
                 return result["url"]
             raise RuntimeError("No video URL found in result")
         if status == "failed":
-            raise RuntimeError(f"Task failed: {data['data'].get('error', 'Unknown error')}")
+            raise RuntimeError(task_failure_message(data["data"]))
         time.sleep(poll_interval)
         elapsed += poll_interval
     raise TimeoutError(f"Task did not complete within {timeout} seconds")
@@ -97,11 +100,12 @@ def submit_t2v_task(
         "Content-Type": "application/json",
     }
     payload = {"prompt": prompt, "duration": duration, "resolution": resolution}
-    response = requests.post(url, json=payload, headers=headers)
-    response.raise_for_status()
-    task_id = response.json()["data"]["task_id"]
-    print(f"T2V task submitted: {task_id}")
-    return task_id
+    try:
+        response = requests.post(url, json=payload, headers=headers)
+    except requests.exceptions.ConnectionError:
+        raise RuntimeError("Could not connect to Modellix. Check your internet connection.")
+    raise_for_status(response)
+    return response.json()["data"]["task_id"]
 
 
 def generate_t2v(

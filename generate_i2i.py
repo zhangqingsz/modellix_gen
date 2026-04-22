@@ -9,6 +9,7 @@ import time
 
 import requests
 
+from api_error import raise_for_status, task_failure_message
 from models import I2I_MODELS
 
 API_BASE = "https://api.modellix.ai/api/v1"
@@ -48,11 +49,12 @@ def submit_i2i_task(image_path: str, prompt: str, model_label: str) -> str:
         "Content-Type": "application/json",
     }
     payload = _build_i2i_payload(provider, _encode_image(image_path), prompt)
-    response = requests.post(url, json=payload, headers=headers)
-    response.raise_for_status()
-    task_id = response.json()["data"]["task_id"]
-    print(f"I2I task submitted: {task_id}")
-    return task_id
+    try:
+        response = requests.post(url, json=payload, headers=headers)
+    except requests.exceptions.ConnectionError:
+        raise RuntimeError("Could not connect to Modellix. Check your internet connection.")
+    raise_for_status(response)
+    return response.json()["data"]["task_id"]
 
 
 def poll_i2i_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
@@ -64,11 +66,13 @@ def poll_i2i_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
     while elapsed < timeout:
         if cancel_event and cancel_event.is_set():
             raise InterruptedError("Cancelled")
-        response = requests.get(url, headers=headers)
-        response.raise_for_status()
+        try:
+            response = requests.get(url, headers=headers)
+        except requests.exceptions.ConnectionError:
+            raise RuntimeError("Could not connect to Modellix. Check your internet connection.")
+        raise_for_status(response)
         data = response.json()
         status = data["data"]["status"]
-        print(f"I2I status: {status} ({elapsed}s elapsed)")
         if status == "success":
             result = data["data"]["result"]
             resources = result.get("resources", [])
@@ -79,7 +83,7 @@ def poll_i2i_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
                 urls = result["images"]
             return urls
         if status == "failed":
-            raise RuntimeError(f"Task failed: {data['data'].get('error', 'Unknown error')}")
+            raise RuntimeError(task_failure_message(data["data"]))
         time.sleep(poll_interval)
         elapsed += poll_interval
     raise TimeoutError(f"Task did not complete within {timeout} seconds")
