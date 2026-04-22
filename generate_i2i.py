@@ -7,9 +7,12 @@ import base64
 import mimetypes
 import time
 
+import logging
 import requests
 
 from api_error import raise_for_status, task_failure_message
+
+_log = logging.getLogger(__name__)
 from models import I2I_MODELS
 
 API_BASE = "https://api.modellix.ai/api/v1"
@@ -92,8 +95,6 @@ def poll_i2i_result(task_id: str, poll_interval: int = 3, timeout: int = 300,
 def generate_i2i(image_path: str, prompt: str, model_label: str,
                  cancel_event=None) -> list[str]:
     """Generate image(s) from an input image and prompt. Returns image URLs."""
-    print(f"Generating I2I with model '{model_label}'...")
-    print(f"Image: {image_path}")
-    print(f"Prompt: {prompt}\n")
+    _log.debug("Generating I2I with model '%s', image=%s: %s", model_label, image_path, prompt)
     task_id = submit_i2i_task(image_path, prompt, model_label)
     return poll_i2i_result(task_id, cancel_event=cancel_event)

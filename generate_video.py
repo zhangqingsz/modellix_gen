@@ -7,9 +7,12 @@ import base64
 import mimetypes
 import time
 
+import logging
 import requests
 
 from api_error import raise_for_status, task_failure_message
+
+_log = logging.getLogger(__name__)
 from models import VIDEO_MODELS, DEFAULT_VIDEO_MODEL, T2V_MODELS, DEFAULT_T2V_MODEL
 
 API_BASE = "https://api.modellix.ai/api/v1"
@@ -116,8 +119,7 @@ def generate_t2v(
     cancel_event=None,
 ) -> str:
     """Generate a video from a text prompt. Returns video URL."""
-    print(f"Generating T2V with model '{model_label}'...")
-    print(f"Prompt: {prompt}\n")
+    _log.debug("Generating T2V with model '%s': %s", model_label, prompt)
     task_id = submit_t2v_task(prompt, model_label, duration, resolution)
     return poll_video_result(task_id, cancel_event=cancel_event)
 
@@ -131,8 +133,6 @@ def generate_video(
     cancel_event=None,
 ) -> str:
     """Generate a video from an image and prompt. Returns video URL."""
-    print(f"Generating video with model '{model_label}'...")
-    print(f"Image: {image_path}")
-    print(f"Prompt: {prompt}\n")
+    _log.debug("Generating I2V with model '%s', image=%s: %s", model_label, image_path, prompt)
     task_id = submit_video_task(image_path, prompt, model_label, duration, resolution)
     return poll_video_result(task_id, cancel_event=cancel_event)

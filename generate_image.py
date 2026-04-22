@@ -4,10 +4,13 @@ Uses Modellix API to generate images from text prompts.
 API docs: https://docs.modellix.ai
 """
 
+import logging
 import time
 import requests
 
 from api_error import raise_for_status, task_failure_message
+
+_log = logging.getLogger(__name__)
 from models import MODELS
 
 API_BASE = "https://api.modellix.ai/api/v1"
@@ -66,8 +69,7 @@ def generate_image(prompt: str, model_label: str, cancel_event=None) -> list[str
     Returns a list of image URLs.
     Note: Results are only saved for 24 hours — download promptly.
     """
-    print(f"Generating image with model '{model_label}'...")
-    print(f"Prompt: {prompt}\n")
+    _log.debug("Generating image with model '%s': %s", model_label, prompt)
     task_id = submit_task(prompt, model_label)
     result = poll_result(task_id, cancel_event=cancel_event)
     resources = result.get("resources", [])
