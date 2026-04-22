@@ -28,6 +28,10 @@ from models import (
 )
 from check_models import find_model_changes
 from config import get_api_key, set_api_key
+from prompts import (
+    add_history, add_favorite, get_history, get_favorites,
+    add_template, remove_template, get_templates,
+)
 from settings import load_settings, save_settings
 
 ctk.set_appearance_mode("light")
@@ -430,6 +434,138 @@ class App:
         box.bind("<FocusOut>", on_focus_out)
         return box
 
+    def _make_prompt_buttons_row(
+        self, parent,
+        tab_key: str,
+        prompt_box_attr: str,
+        placeholder_attr: str,
+    ) -> None:
+        row = ctk.CTkFrame(parent, fg_color="transparent")
+        row.pack(fill="x", padx=16, pady=(0, 8))
+
+        _popup: list = [None]
+
+        def _close_popup() -> None:
+            if _popup[0]:
+                try:
+                    _popup[0].destroy()
+                except Exception:
+                    pass
+                _popup[0] = None
+
+        def _insert_text(text: str) -> None:
+            box = getattr(self, prompt_box_attr)
+            box.delete("1.0", "end")
+            box.configure(text_color=_FG)
+            box.insert("1.0", text)
+            setattr(self, placeholder_attr, False)
+            _close_popup()
+
+        def _make_popup(anchor: ctk.CTkButton, height: int) -> ctk.CTkToplevel:
+            _close_popup()
+            popup = ctk.CTkToplevel(self.root)
+            popup.overrideredirect(True)
+            popup.lift()
+            anchor.update_idletasks()
+            x = anchor.winfo_rootx()
+            y = anchor.winfo_rooty() + anchor.winfo_height() + 2
+            popup.geometry(f"320x{height}+{x}+{y}")
+            popup.focus_force()
+            _popup[0] = popup
+            popup.bind("<FocusOut>", lambda _e: self.root.after(50, _close_popup))
+            return popup
+
+        def _open_str_popup(items: list[str], anchor: ctk.CTkButton) -> None:
+            if not items:
+                return
+            popup = _make_popup(anchor, min(len(items) * 38 + 8, 240))
+            scroll = ctk.CTkScrollableFrame(popup, fg_color=_CARD, corner_radius=8)
+            scroll.pack(fill="both", expand=True, padx=1, pady=1)
+            for text in items:
+                label = text[:55] + ("…" if len(text) > 55 else "")
+                ctk.CTkButton(
+                    scroll, text=label, anchor="w",
+                    fg_color="transparent", hover_color=_PILL_BG,
+                    text_color=_FG, font=ctk.CTkFont(size=12),
+                    corner_radius=6, height=34,
+                    command=lambda t=text: _insert_text(t),
+                ).pack(fill="x", padx=4, pady=1)
+
+        def _open_template_popup(anchor: ctk.CTkButton) -> None:
+            items = get_templates(tab_key)
+            popup = _make_popup(anchor, min((len(items) + 1) * 38 + 8, 280))
+            scroll = ctk.CTkScrollableFrame(popup, fg_color=_CARD, corner_radius=8)
+            scroll.pack(fill="both", expand=True, padx=1, pady=1)
+            for item in items:
+                item_row = ctk.CTkFrame(scroll, fg_color="transparent")
+                item_row.pack(fill="x", padx=4, pady=1)
+                ctk.CTkButton(
+                    item_row, text=item["name"], anchor="w",
+                    fg_color="transparent", hover_color=_PILL_BG,
+                    text_color=_FG, font=ctk.CTkFont(size=12),
+                    corner_radius=6, height=34,
+                    command=lambda t=item["text"]: _insert_text(t),
+                ).pack(side="left", fill="x", expand=True)
+                if not item["builtin"]:
+                    ctk.CTkButton(
+                        item_row, text="✕", width=30, height=34,
+                        fg_color="transparent", hover_color=_PILL_BG,
+                        text_color=_FG2, font=ctk.CTkFont(size=11),
+                        corner_radius=6,
+                        command=lambda n=item["name"]: (
+                            remove_template(tab_key, n),
+                            _open_template_popup(anchor),
+                        ),
+                    ).pack(side="right")
+
+            def _save_as_template() -> None:
+                box = getattr(self, prompt_box_attr)
+                text = box.get("1.0", "end").strip()
+                if not text or getattr(self, placeholder_attr, False):
+                    return
+                dlg = ctk.CTkInputDialog(text="Template name:", title="Save Template")
+                name = dlg.get_input()
+                if name and name.strip():
+                    add_template(tab_key, name.strip(), text)
+                    _open_template_popup(anchor)
+
+            ctk.CTkButton(
+                scroll, text="＋ Save current as template…", anchor="w",
+                fg_color="transparent", hover_color=_PILL_BG,
+                text_color=_ACCENT, font=ctk.CTkFont(size=12),
+                corner_radius=6, height=34,
+                command=_save_as_template,
+            ).pack(fill="x", padx=4, pady=(4, 1))
+
+        hist_btn = _ghost_btn(row, "🕐 History ▾", lambda: None)
+        hist_btn.configure(command=lambda: _open_str_popup(get_history(tab_key), hist_btn))
+        hist_btn.pack(side="left", padx=(0, 6))
+
+        fav_btn = _ghost_btn(row, "★ Favorites ▾", lambda: None)
+        fav_btn.configure(command=lambda: _open_str_popup(get_favorites(tab_key), fav_btn))
+        fav_btn.pack(side="left", padx=(0, 6))
+
+        tmpl_btn = _ghost_btn(row, "📋 Templates ▾", lambda: None)
+        tmpl_btn.configure(command=lambda: _open_template_popup(tmpl_btn))
+        tmpl_btn.pack(side="left")
+
+        save_btn = _ghost_btn(row, "★ Save", lambda: None)
+        save_btn.pack(side="right")
+
+        def _on_save_favorite() -> None:
+            box = getattr(self, prompt_box_attr)
+            text = box.get("1.0", "end").strip()
+            if not text or getattr(self, placeholder_attr, False):
+                return
+            if text in get_favorites(tab_key):
+                save_btn.configure(text="Already saved")
+            else:
+                add_favorite(tab_key, text)
+                save_btn.configure(text="Saved!")
+            self.root.after(1500, lambda: save_btn.configure(text="★ Save"))
+
+        save_btn.configure(command=_on_save_favorite)
+
     def _make_spinbox_row(self, parent, var: tk.IntVar, lo: int, hi: int) -> ctk.CTkFrame:
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(anchor="w", padx=16, pady=(0, 10))
@@ -587,6 +723,7 @@ class App:
             "A cute cat playing in a sunny garden, photorealistic",
             "_placeholder_active")
         self.prompt_box.pack(fill="x", padx=16, pady=(0, 10))
+        self._make_prompt_buttons_row(scroll, "t2i", "prompt_box", "_placeholder_active")
 
         _section_label(scroll, "MODEL").pack(fill="x", padx=16, pady=(0, 4))
         self.model_var = tk.StringVar(value=list(MODELS.keys())[0])
@@ -637,6 +774,7 @@ class App:
             "The cat slowly turns its head and blinks",
             "_video_placeholder_active")
         self._video_prompt_box.pack(fill="x", padx=16, pady=(0, 10))
+        self._make_prompt_buttons_row(scroll, "i2v", "_video_prompt_box", "_video_placeholder_active")
 
         _section_label(scroll, "DURATION (SECONDS)").pack(fill="x", padx=16, pady=(0, 4))
         self._duration_var = tk.IntVar(value=5)
@@ -683,6 +821,7 @@ class App:
             "A dragon soaring through stormy clouds",
             "_t2v_placeholder_active")
         self._t2v_prompt_box.pack(fill="x", padx=16, pady=(0, 10))
+        self._make_prompt_buttons_row(scroll, "t2v", "_t2v_prompt_box", "_t2v_placeholder_active")
 
         _section_label(scroll, "DURATION (SECONDS)").pack(fill="x", padx=16, pady=(0, 4))
         self._t2v_duration_var = tk.IntVar(value=5)
@@ -731,6 +870,7 @@ class App:
             "Transform into a watercolor painting style",
             "_i2i_placeholder_active")
         self._i2i_prompt_box.pack(fill="x", padx=16, pady=(0, 10))
+        self._make_prompt_buttons_row(scroll, "i2i", "_i2i_prompt_box", "_i2i_placeholder_active")
 
         _section_label(scroll, "MODEL").pack(fill="x", padx=16, pady=(0, 4))
         self._i2i_model_var = tk.StringVar(value=DEFAULT_I2I_MODEL)
@@ -794,6 +934,7 @@ class App:
         if not MODELS:
             self._set_status("No models available. Check for updates.")
             return
+        add_history("t2i", prompt)
         self._cancel_t2i.clear()
         self.gen_btn.configure(state="disabled")
         self._set_status("")
@@ -875,6 +1016,7 @@ class App:
         if not VIDEO_MODELS:
             self._set_video_status("No models available. Check for updates.")
             return
+        add_history("i2v", prompt)
         self._cancel_i2v.clear()
         self._video_gen_btn.configure(state="disabled")
         self._set_video_status("")
@@ -950,6 +1092,7 @@ class App:
         if not T2V_MODELS:
             self._set_t2v_status("No models available. Check for updates.")
             return
+        add_history("t2v", prompt)
         self._cancel_t2v.clear()
         self._t2v_gen_btn.configure(state="disabled")
         self._set_t2v_status("")
@@ -1028,6 +1171,7 @@ class App:
         if not I2I_MODELS:
             self._set_i2i_status("No models available. Check for updates.")
             return
+        add_history("i2i", prompt)
         self._cancel_i2i.clear()
         self._i2i_gen_btn.configure(state="disabled")
         self._set_i2i_status("")
