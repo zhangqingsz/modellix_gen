@@ -35,10 +35,17 @@ class App:
         self._build_ui()
         self._restore_last_models()
         self.root.after(1, self._check_api_key_on_start)
+        self.root.after(1500, self._startup_check_models)
 
     def _check_api_key_on_start(self) -> None:
         if not get_api_key():
             APIKeyDialog(self.root, on_cancel_exit=True)
+
+    def _startup_check_models(self) -> None:
+        self._t2i._on_check()
+        self._i2v._on_check()
+        self._t2v._on_check()
+        self._i2i._on_check()
 
     def _restore_last_models(self) -> None:
         last = load_settings().get("last_model", {})
