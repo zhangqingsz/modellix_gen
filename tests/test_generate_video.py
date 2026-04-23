@@ -107,7 +107,7 @@ def test_generate_video_combines_submit_and_poll(tmp_path):
         with patch("generate_video.poll_video_result", return_value="https://cdn.example.com/out.mp4") as mock_poll:
             url = generate_video(str(img_file), "a dog running", duration=7, resolution="480p")
 
-    mock_submit.assert_called_once_with(str(img_file), "a dog running", DEFAULT_VIDEO_MODEL, 7, "480p")
+    mock_submit.assert_called_once_with(str(img_file), "a dog running", DEFAULT_VIDEO_MODEL, 7, "480p", None)
     mock_poll.assert_called_once_with("task-xyz", cancel_event=None)
     assert url == "https://cdn.example.com/out.mp4"
 

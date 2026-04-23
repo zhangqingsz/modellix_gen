@@ -49,6 +49,10 @@ class T2VTab:
         self._prompt.pack(fill="x", padx=16, pady=(0, 10))
         make_prompt_buttons_row(scroll, self._root, "t2v", self._prompt)
 
+        section_label(scroll, "NEGATIVE PROMPT (optional)").pack(fill="x", padx=16, pady=(0, 4))
+        self._neg_prompt = PromptBox(scroll, "What to avoid, e.g. camera shake, blurry", height=60)
+        self._neg_prompt.pack(fill="x", padx=16, pady=(0, 10))
+
         section_label(scroll, "DURATION (SECONDS)").pack(fill="x", padx=16, pady=(0, 4))
         make_spinbox_row(scroll, self._duration_var, 4, 15)
 
@@ -94,6 +98,7 @@ class T2VTab:
         if not T2V_MODELS:
             self._set_status("No models available. Check for updates.")
             return
+        neg = self._neg_prompt.get_text()
         add_history("t2v", prompt)
         self._cancel.clear()
         self._gen_btn.configure(state="disabled")
@@ -104,14 +109,14 @@ class T2VTab:
         threading.Thread(
             target=self._run,
             args=(prompt, self.model_var.get(),
-                  self._duration_var.get(), self._resolution_var.get()),
+                  self._duration_var.get(), self._resolution_var.get(), neg),
             daemon=True,
         ).start()
 
-    def _run(self, prompt, model_label, duration, resolution) -> None:
+    def _run(self, prompt, model_label, duration, resolution, neg=None) -> None:
         try:
             url = generate_t2v_fn(prompt, model_label, duration, resolution,
-                                   cancel_event=self._cancel)
+                                   cancel_event=self._cancel, negative_prompt=neg)
             r = requests.get(url, timeout=60)
             r.raise_for_status()
             video_bytes = r.content
